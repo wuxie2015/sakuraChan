@@ -7,7 +7,7 @@ const base = new URL("../.local-assets/", import.meta.url);
 const output = new URL("../public/models/", import.meta.url);
 await fs.mkdir(output, { recursive: true });
 const buffer = gunzipSync(
-  await fs.readFile(new URL("Rio_Uniform_Free_v1.0.pmx.gz", base)),
+  await fs.readFile(new URL(process.env.LOCAL_MODEL_PATH || "character-source.pmx.gz", base)),
 );
 const model = new MMDParser.Parser().parsePmx(
   buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength),

@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { MMDParser } from "three/addons/libs/mmdparser.module.js";
 
 const source = new URL(
-  "../.local-assets/Rio_Uniform_Free_v1.0.pmx.gz",
+  process.env.LOCAL_MODEL_PATH || "../.local-assets/character-source.pmx.gz",
   import.meta.url,
 );
 const bytes = gunzipSync(await fs.readFile(source));
@@ -74,7 +74,7 @@ const output = new URL("../public/models/head.json", import.meta.url);
 await fs.writeFile(
   output,
   JSON.stringify({
-    source: "MissQing / Rio_Uniform_Free_v1.0.pmx",
+    source: "local-character-head",
     expression,
     parts,
     morphs,

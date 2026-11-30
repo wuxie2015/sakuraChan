@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib';
 import * as THREE from 'three';
 import {MMDParser} from 'three/addons/libs/mmdparser.module.js';
 
-const bytes=gunzipSync(await fs.readFile(new URL('../.local-assets/Rio_Uniform_Free_v1.0.pmx.gz',import.meta.url)));
+const bytes=gunzipSync(await fs.readFile(new URL(process.env.LOCAL_MODEL_PATH||'../.local-assets/character-source.pmx.gz',import.meta.url)));
 const data=new MMDParser.Parser().parsePmx(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),true);
 const root=new THREE.Group(),bones=data.bones.map(()=>new THREE.Bone());
 for(let i=0;i<bones.length;i++){
@@ -209,5 +209,5 @@ for(const face of bodyFaces){
   for(const index of face.indices){if(!map.has(index)){map.set(index,map.size);const p=data.vertices[index].position;let y=p[1]*.075+.00467018,z=p[2]*.075;const blend=THREE.MathUtils.smoothstep(y,1.475,1.518);y+=.021*blend;z+=.016*blend+.032*(1-blend);positions.push(p[0]*.075,y,z);}indices.push(map.get(index));}
 }
 result.push({name:'neck-shoulder-skin',positions,indices});
-await fs.writeFile(new URL('../public/models/hands.json',import.meta.url),JSON.stringify({source:'MissQing / Rio free model Body mesh; posed local hands and neck',parts:result}));
+await fs.writeFile(new URL('../public/models/hands.json',import.meta.url),JSON.stringify({source:'local-character-mesh',parts:result}));
 console.log(result.map(p=>({name:p.name,vertices:p.positions.length/3,faces:p.indices.length/3})));

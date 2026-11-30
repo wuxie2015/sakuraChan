@@ -400,7 +400,7 @@
       "passId": "material-pass",
       "action": "stop",
       "aiVisionScore": 0.3,
-      "summary": "User rejected the procedural head. Face surface was a deformed sphere with painted features; this does not meet the requested facial modeling quality. Replaced by artist-authored PMX facial topology. No claim that the procedural sculpt pipeline reached completion."
+      "summary": "User rejected the procedural head. Face surface was a deformed sphere with painted features; this does not meet the requested facial modeling quality. Replaced by local authored facial topology. No claim that the procedural sculpt pipeline reached completion."
     }
   ],
   "visualEvidence": [
@@ -506,5 +506,5 @@
     "currentPass": "stopped",
     "reason": "Procedural head route rejected; imported artist topology now reviewed in docs/head-review.md"
   },
-  "implementationRoute": "artist-authored head topology from locally available PMX; procedural garments"
+  "implementationRoute": "local authored head topology; procedural garments"
 }
