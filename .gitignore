@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.local-assets/
+public/models/
+artifacts/
+.DS_Store
+
+.env
+.env.*
+!.env.example
+
+public/character/*.webp
+public/character/silk-cel-portrait.png
+public/character/actions/

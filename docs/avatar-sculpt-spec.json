@@ -1,0 +1,510 @@
+{
+  "targetName": "Lavender-haired upper body",
+  "sourceImage": "/var/folders/mw/k6cx_vzn1l3csk10myzfz6_40000gn/T/codex-clipboard-0644e007-118e-4bcf-bf00-b17f0bb44b5f.png",
+  "suitability": "conditional",
+  "assumptions": [
+    "Only front reference supplied",
+    "Static sculpture, not a skeletal animation rig",
+    "No extraction of physical PBR from a flat anime drawing"
+  ],
+  "qualityContract": {
+    "definitionOfDone": [
+      "Preserve existing lower-body geometry and cloth behavior",
+      "Attach static, rotatable upper body at skirt hem y=0.84",
+      "Read as lavender long hair, ivory blouse, dark bow, crossed hands, gray plaid flared skirt",
+      "Stylized facial approximation; no claim of exact character reconstruction"
+    ],
+    "criticalFeatures": [
+      "upper-body silhouette",
+      "lavender hair",
+      "ivory blouse and bow",
+      "crossed hands",
+      "gray plaid skirt"
+    ],
+    "reviewViews": [
+      "front",
+      "three-quarter",
+      "full-body"
+    ],
+    "limits": [
+      "Only front reference supplied",
+      "Static sculpture, not a skeletal animation rig",
+      "No extraction of physical PBR from a flat anime drawing"
+    ]
+  },
+  "coordinateFrame": {
+    "front": "+Z",
+    "up": "+Y",
+    "hem": 0.84,
+    "headTop": 1.78
+  },
+  "componentTree": [
+    {
+      "id": "head",
+      "parent": "neck",
+      "primitive": "sphere",
+      "surfaceDetail": "painted facial features",
+      "attachment": {
+        "parentSocket": "neck",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    },
+    {
+      "id": "neck",
+      "parent": "blouse",
+      "primitive": "cylinder",
+      "surfaceDetail": "rounded joins",
+      "attachment": {
+        "parentSocket": "blouse",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    },
+    {
+      "id": "blouse",
+      "parent": "upper-body",
+      "primitive": "lathe",
+      "surfaceDetail": "cloth seam",
+      "attachment": {
+        "parentSocket": "upper-body",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    },
+    {
+      "id": "skirt",
+      "parent": "upper-body",
+      "primitive": "lathe",
+      "surfaceDetail": "cloth seam",
+      "attachment": {
+        "parentSocket": "upper-body",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    },
+    {
+      "id": "hair",
+      "parent": "head",
+      "primitive": "curve-sweep",
+      "surfaceDetail": "hair grooves",
+      "attachment": {
+        "parentSocket": "head",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    },
+    {
+      "id": "sleeves",
+      "parent": "blouse",
+      "primitive": "curve-sweep",
+      "surfaceDetail": "rounded joins",
+      "attachment": {
+        "parentSocket": "blouse",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    },
+    {
+      "id": "hands",
+      "parent": "sleeves",
+      "primitive": "sphere",
+      "surfaceDetail": "rounded joins",
+      "attachment": {
+        "parentSocket": "sleeves",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    },
+    {
+      "id": "bow",
+      "parent": "blouse",
+      "primitive": "curve-sweep",
+      "surfaceDetail": "rounded joins",
+      "attachment": {
+        "parentSocket": "blouse",
+        "localStart": [
+          0,
+          0,
+          0
+        ],
+        "localEnd": [
+          0,
+          0.1,
+          0
+        ],
+        "contactType": "embedded",
+        "embedDepth": 0.008,
+        "gapTolerance": 0.002
+      }
+    }
+  ],
+  "materials": [
+    {
+      "id": "hair",
+      "baseColor": "#a8a8d4",
+      "roughness": 0.65,
+      "localOverrides": [
+        "pale lavender strand ridge and dark lavender valley"
+      ]
+    },
+    {
+      "id": "blouse",
+      "baseColor": "#fff0e8",
+      "roughness": 0.9
+    },
+    {
+      "id": "skirt",
+      "baseColor": "#777681",
+      "roughness": 0.85,
+      "localOverrides": [
+        "diagonal plaid stripes and hem seam"
+      ]
+    }
+  ],
+  "lightingFromPhoto": [
+    "Warm upper-left key light with soft shadows",
+    "Hemisphere fill light preserves face colors",
+    "Rim light separates hair; ACES exposure 1.22 and contact shadow on stage"
+  ],
+  "buildPasses": [
+    {
+      "id": "blockout"
+    },
+    {
+      "id": "structural-pass"
+    },
+    {
+      "id": "form-refinement"
+    },
+    {
+      "id": "material-pass"
+    },
+    {
+      "id": "surface-pass"
+    },
+    {
+      "id": "lighting-pass"
+    },
+    {
+      "id": "interaction-pass"
+    },
+    {
+      "id": "optimization-pass"
+    }
+  ],
+  "featureReviewTargets": [],
+  "reviewHistory": [
+    {
+      "timestamp": "2026-11-18T14:57:50.283619+00:00",
+      "passId": "blockout",
+      "estimatedFidelity": 0.74,
+      "aiVisionScore": 0.74,
+      "visualAcceptanceThreshold": 0.7,
+      "layerScores": {
+        "silhouetteProportion": 0.74,
+        "placement": 0.8
+      },
+      "featureReviews": [
+        {
+          "id": "silhouette",
+          "score": 0.74,
+          "visible": true
+        },
+        {
+          "id": "crossed-hands",
+          "score": 0.75,
+          "visible": true
+        }
+      ],
+      "action": "continue",
+      "summary": "Blockout silhouette attaches above unchanged legs; refine neck, hair and sleeve shapes next.",
+      "matched": [],
+      "mismatches": [],
+      "specFixes": [],
+      "codeFixes": [],
+      "evidence": [],
+      "visualEvidence": {
+        "referenceScreenshot": "/var/folders/mw/k6cx_vzn1l3csk10myzfz6_40000gn/T/codex-clipboard-0644e007-118e-4bcf-bf00-b17f0bb44b5f.png",
+        "renderScreenshot": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-blockout.jpg",
+        "comparisonImage": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-blockout-comparison.png",
+        "cameraView": "front",
+        "notes": "",
+        "aiVisionNotes": "Coarse silhouette meets blockout purpose. Reference legs differ by deliberate user instruction. Face and clothing detail are deferred."
+      }
+    },
+    {
+      "timestamp": "2026-11-18T14:59:40.463188+00:00",
+      "passId": "structural-pass",
+      "estimatedFidelity": 0.76,
+      "aiVisionScore": 0.76,
+      "visualAcceptanceThreshold": 0.7,
+      "layerScores": {
+        "placement": 0.8,
+        "silhouetteProportion": 0.74
+      },
+      "featureReviews": [
+        {
+          "id": "clothing-structure",
+          "score": 0.8,
+          "visible": true
+        },
+        {
+          "id": "hair-structure",
+          "score": 0.72,
+          "visible": true
+        },
+        {
+          "id": "clasped-hands",
+          "score": 0.76,
+          "visible": true
+        }
+      ],
+      "action": "continue",
+      "summary": "Skirt, shoulders, sleeves, crossed hands, collar and hair attach without floating joints.",
+      "matched": [],
+      "mismatches": [],
+      "specFixes": [],
+      "codeFixes": [],
+      "evidence": [],
+      "visualEvidence": {
+        "referenceScreenshot": "/var/folders/mw/k6cx_vzn1l3csk10myzfz6_40000gn/T/codex-clipboard-0644e007-118e-4bcf-bf00-b17f0bb44b5f.png",
+        "renderScreenshot": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-structure.jpg",
+        "comparisonImage": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-structure-comparison.png",
+        "cameraView": "front",
+        "notes": "",
+        "aiVisionNotes": "Connections are sound; hair is too straight and narrow, jaw too round, blouse too tube-like. Refine organic silhouettes next."
+      }
+    },
+    {
+      "timestamp": "2026-11-18T15:03:10.200051+00:00",
+      "passId": "form-refinement",
+      "estimatedFidelity": 0.77,
+      "aiVisionScore": 0.77,
+      "visualAcceptanceThreshold": 0.7,
+      "layerScores": {
+        "silhouetteProportion": 0.75,
+        "localGeometry": 0.78
+      },
+      "featureReviews": [
+        {
+          "id": "jaw",
+          "score": 0.77,
+          "visible": true
+        },
+        {
+          "id": "curled-hair",
+          "score": 0.75,
+          "visible": true
+        },
+        {
+          "id": "hands",
+          "score": 0.79,
+          "visible": true
+        }
+      ],
+      "action": "continue",
+      "summary": "Tapered jaw, small nose, curled hair tips and individual fingers refine the initial sculpture.",
+      "matched": [],
+      "mismatches": [],
+      "specFixes": [],
+      "codeFixes": [],
+      "evidence": [],
+      "visualEvidence": {
+        "referenceScreenshot": "/var/folders/mw/k6cx_vzn1l3csk10myzfz6_40000gn/T/codex-clipboard-0644e007-118e-4bcf-bf00-b17f0bb44b5f.png",
+        "renderScreenshot": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-form.jpg",
+        "comparisonImage": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-form-comparison.png",
+        "cameraView": "front",
+        "notes": "",
+        "aiVisionNotes": "Tapered chin and curl tips improve the silhouette. Eyes, facial paint, plaid and strand shading are still required next."
+      }
+    },
+    {
+      "passId": "material-pass",
+      "action": "stop",
+      "aiVisionScore": 0.3,
+      "summary": "User rejected the procedural head. Face surface was a deformed sphere with painted features; this does not meet the requested facial modeling quality. Replaced by artist-authored PMX facial topology. No claim that the procedural sculpt pipeline reached completion."
+    }
+  ],
+  "visualEvidence": [
+    {
+      "timestamp": "2026-11-18T14:57:50.283619+00:00",
+      "passId": "blockout",
+      "estimatedFidelity": 0.74,
+      "aiVisionScore": 0.74,
+      "visualAcceptanceThreshold": 0.7,
+      "layerScores": {
+        "silhouetteProportion": 0.74,
+        "placement": 0.8
+      },
+      "featureReviews": [
+        {
+          "id": "silhouette",
+          "score": 0.74,
+          "visible": true
+        },
+        {
+          "id": "crossed-hands",
+          "score": 0.75,
+          "visible": true
+        }
+      ],
+      "referenceScreenshot": "/var/folders/mw/k6cx_vzn1l3csk10myzfz6_40000gn/T/codex-clipboard-0644e007-118e-4bcf-bf00-b17f0bb44b5f.png",
+      "renderScreenshot": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-blockout.jpg",
+      "comparisonImage": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-blockout-comparison.png",
+      "cameraView": "front",
+      "notes": "",
+      "aiVisionNotes": "Coarse silhouette meets blockout purpose. Reference legs differ by deliberate user instruction. Face and clothing detail are deferred."
+    },
+    {
+      "timestamp": "2026-11-18T14:59:40.463188+00:00",
+      "passId": "structural-pass",
+      "estimatedFidelity": 0.76,
+      "aiVisionScore": 0.76,
+      "visualAcceptanceThreshold": 0.7,
+      "layerScores": {
+        "placement": 0.8,
+        "silhouetteProportion": 0.74
+      },
+      "featureReviews": [
+        {
+          "id": "clothing-structure",
+          "score": 0.8,
+          "visible": true
+        },
+        {
+          "id": "hair-structure",
+          "score": 0.72,
+          "visible": true
+        },
+        {
+          "id": "clasped-hands",
+          "score": 0.76,
+          "visible": true
+        }
+      ],
+      "referenceScreenshot": "/var/folders/mw/k6cx_vzn1l3csk10myzfz6_40000gn/T/codex-clipboard-0644e007-118e-4bcf-bf00-b17f0bb44b5f.png",
+      "renderScreenshot": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-structure.jpg",
+      "comparisonImage": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-structure-comparison.png",
+      "cameraView": "front",
+      "notes": "",
+      "aiVisionNotes": "Connections are sound; hair is too straight and narrow, jaw too round, blouse too tube-like. Refine organic silhouettes next."
+    },
+    {
+      "timestamp": "2026-11-18T15:03:10.200051+00:00",
+      "passId": "form-refinement",
+      "estimatedFidelity": 0.77,
+      "aiVisionScore": 0.77,
+      "visualAcceptanceThreshold": 0.7,
+      "layerScores": {
+        "silhouetteProportion": 0.75,
+        "localGeometry": 0.78
+      },
+      "featureReviews": [
+        {
+          "id": "jaw",
+          "score": 0.77,
+          "visible": true
+        },
+        {
+          "id": "curled-hair",
+          "score": 0.75,
+          "visible": true
+        },
+        {
+          "id": "hands",
+          "score": 0.79,
+          "visible": true
+        }
+      ],
+      "referenceScreenshot": "/var/folders/mw/k6cx_vzn1l3csk10myzfz6_40000gn/T/codex-clipboard-0644e007-118e-4bcf-bf00-b17f0bb44b5f.png",
+      "renderScreenshot": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-form.jpg",
+      "comparisonImage": "/Users/zhanglin/Documents/个人/AI/silk/artifacts/avatar-form-comparison.png",
+      "cameraView": "front",
+      "notes": "",
+      "aiVisionNotes": "Tapered chin and curl tips improve the silhouette. Eyes, facial paint, plaid and strand shading are still required next."
+    }
+  ],
+  "sculptPipeline": {
+    "currentPass": "stopped",
+    "reason": "Procedural head route rejected; imported artist topology now reviewed in docs/head-review.md"
+  },
+  "implementationRoute": "artist-authored head topology from locally available PMX; procedural garments"
+}

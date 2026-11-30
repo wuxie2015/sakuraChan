@@ -1,0 +1,20 @@
+{
+  "name": "silk-fabric-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "prepare:models": "node tools/prepare-model.mjs && node tools/prepare-head.mjs && node tools/prepare-hands.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.1"
+  }
+}
