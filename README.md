@@ -1,25 +1,21 @@
 # Silk · 对话室
 
-在网页里用文字和 3D 角色 Silk 对话。也可打开 2D 立绘版。回复语音由 Gemini 3.8 Live 生成，转写随语音显示。
+在网页里用文字和 2.5D 活体角色对话。回复语音由 Gemini 3.8 Live 生成，转写随语音显示，并实时驱动角色口型与表情。
 
 ## 本地运行
 
 1. 确认已安装 Node.js 22 或更新版本。
-2. 在 Silk 项目根目录把 `.env.example` 复制为 `.env.local`，填入 Google AI Studio 的 Gemini API 密钥。也可以从启动终端设置 `GEMINI_API_KEY`。修改后重新启动服务。
-3. 双击 `启动 Silk.command`，或者在项目目录运行 `npm install` 和 `npm run dev`。使用启动器时请保留终端窗口。
+2. 在项目根目录把 `.env.example` 复制为 `.env.local`，填入 Google AI Studio 的 Gemini API 密钥（或设置环境变量 `GEMINI_API_KEY`），修改后重新启动服务。
+3. 双击 `启动 Silk.command`，或在项目目录运行 `npm install` 和 `npm run dev`。
 
-密钥仅由本地服务读取。不要加 `VITE_` 前缀。页面默认访问本机 HTTP 服务，请使用终端打印的地址。生产构建可以用 `npm run build` 和 `npm run preview` 在本地查看，预览服务器也挂载同源对话接口。仅静态托管构建文件时，需要另行提供该服务端接口。
+密钥仅由本地服务读取，不要加 `VITE_` 前缀。生产构建可以用 `npm run build` 和 `npm run preview` 在本地查看。
 
 ## 使用
 
-- 输入文字后发送，Enter 发送，Shift + Enter 换行。中文输入法选词时 Enter 继续用于确认选词。
-- 语音生成完成后自动播放。每条回复可以重播或停止。
-- 「清空」中止当前请求或播放，并清除本页的对话上下文。刷新页面也会清除上下文。
-- 2D 版使用参考图风格的半身立绘。点击「转身」播放一圈，「跑步」循环播放，可以随时停止或还原。
-- 点击「模拟来电」播放本地铃声，再点「接听」。接通后继续用文字输入，Gemini 语音播放时切换到持电话说话的表情。点击「挂断」返回立绘。
-- 首页 3D 版支持拖动旋转、滚轮或双指缩放。通过「查看 2D 版」打开立绘版，切换页面时会重新开始对话。
-
-接口使用 Gemini Live 的文字输入、原生语音输出与音频转写。服务从 PCM 音频块组装 WAV，并随回复一次返回。每轮将最近至多六轮文字上下文发送到 Google，默认不写入磁盘。
+- 输入文字后按 Enter 发送（Shift + Enter 换行），语音生成完成后自动播放，可重播或停止。
+- 「清空」中止当前请求或播放，并清除本页对话上下文。
+- 画面支持 **360° 左右拖动旋转**、滚轮缩放、双击回正，以及「近景 / 全身」平滑运镜切换。
+- 正面视角支持自动呼吸、微风飘动、自然眨眼、视线追随、情绪表情切换与实时语音口型同步。
 
 - [Google AI Studio API 密钥](https://aistudio.google.com/apikey)
 - [Gemini Live API 文档](https://ai.google.dev/gemini-api/docs/live-guide)
@@ -27,15 +23,3 @@
 验证命令为 `npm test` 和 `npm run build`。
 
 Three.js 与 Vite 保留各自许可证。
-
-## 面部审查
-
-见 [docs/head-review.md](docs/head-review.md)。浏览器截图保存在 `artifacts/`。
-
-## 动态预览
-
-启动开发服务器后，在本地地址后加 `?review=motion`。页面循环播放 360° 原地转身、裙摆急停和头发急停三个镜头。裙摆和头发分别用带阻尼的网格变形表现回摆，腰线及发根固定。成片见 [silk-motion-test.mp4](artifacts/silk-motion-test.mp4)。
-
-## 视觉基准
-
-开发服务器的 `?review=benchmark` 提供固定的全身三视图、正脸、斜侧脸和双手镜头。切换镜头后，可保存当前画布的 PNG。自动对照可直接访问 `?review=turnaround`、`?review=face`、`?review=faceAngle`、`?review=hand`、`?review=leftHand` 或 `?review=palm`，等待加载提示消失后截图。全身使用 1260 × 760 视口，局部使用 700 × 660，浏览器设备像素比设为 1，审模画布内部以 2 倍像素比渲染。保留相同浏览器与渲染后端。
