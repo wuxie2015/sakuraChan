@@ -97,9 +97,9 @@ function loadTex(url, srgb = true) {
       tex => {
         tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-        tex.minFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
         tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = false;
+        tex.generateMipmaps = true;
         tex.wrapS = THREE.ClampToEdgeWrapping;
         tex.wrapT = THREE.ClampToEdgeWrapping;
         resolve(tex);
@@ -114,23 +114,20 @@ const emptyData = new Uint8Array([0, 0, 0, 0]);
 const emptyTex = new THREE.DataTexture(emptyData, 1, 1, THREE.RGBAFormat);
 emptyTex.needsUpdate = true;
 
-// 120 stepless frames packed into 4 WebP atlases (6 cols x 5 rows = 30 frames each, 448x720 per cell)
-const ATLAS_COLS = 6;
-const ATLAS_ROWS = 5;
-const FRAMES_PER_ATLAS = ATLAS_COLS * ATLAS_ROWS; // 30
+// 120 HD stepless frames packed into 10 WebP atlases (4 cols x 3 rows = 12 frames each, 720x1152 per cell)
+const ATLAS_COLS = 4;
+const ATLAS_ROWS = 3;
+const FRAMES_PER_ATLAS = ATLAS_COLS * ATLAS_ROWS; // 12
 const TOTAL_FRAMES = 120; // 3.0 degrees per frame
-const ATLAS_URLS = [
-  '/character/live25d/spin_0.webp',
-  '/character/live25d/spin_1.webp',
-  '/character/live25d/spin_2.webp',
-  '/character/live25d/spin_3.webp',
-];
-const atlases = new Array(4).fill(null);
+const ATLAS_URLS = Array.from({length: 10}, (_, i) => `/character/live25d/spin_${i}.webp`);
+const atlases = new Array(10).fill(null);
 
 const uniforms = {
   uAtlas: {value: emptyTex},
   uCellOffset: {value: new THREE.Vector2(0, 1 - 1 / ATLAS_ROWS)},
   uCellScale: {value: new THREE.Vector2(1 / ATLAS_COLS, 1 / ATLAS_ROWS)},
+  uTexelSize: {value: new THREE.Vector2(1 / (ATLAS_COLS * 720), 1 / (ATLAS_ROWS * 1152))},
+  uSharpness: {value: 0.58},
   uFrontWeight: {value: 1},
   uParallax: {value: new THREE.Vector2(0, 0)},
   uTime: {value: 0},
@@ -155,6 +152,8 @@ const portraitMat = new THREE.ShaderMaterial({
     uniform sampler2D uAtlas;
     uniform vec2 uCellOffset;
     uniform vec2 uCellScale;
+    uniform vec2 uTexelSize;
+    uniform float uSharpness;
     uniform float uFrontWeight;
     uniform vec2 uParallax;
     uniform float uTime;
@@ -163,6 +162,21 @@ const portraitMat = new THREE.ShaderMaterial({
     uniform float uSpeak;
     uniform float uHappy;
     varying vec2 vUv;
+
+    // Real-time Contrast Adaptive Sharpening (CAS) inside the active atlas cell
+    vec3 sampleCAS(vec2 atlasUv, vec2 minUv, vec2 maxUv) {
+      vec3 c = texture2D(uAtlas, atlasUv).rgb;
+      vec3 n = texture2D(uAtlas, clamp(atlasUv + vec2(0.0, uTexelSize.y), minUv, maxUv)).rgb;
+      vec3 s = texture2D(uAtlas, clamp(atlasUv - vec2(0.0, uTexelSize.y), minUv, maxUv)).rgb;
+      vec3 e = texture2D(uAtlas, clamp(atlasUv + vec2(uTexelSize.x, 0.0), minUv, maxUv)).rgb;
+      vec3 w = texture2D(uAtlas, clamp(atlasUv - vec2(uTexelSize.x, 0.0), minUv, maxUv)).rgb;
+      vec3 minRGB = min(c, min(min(n, s), min(e, w)));
+      vec3 maxRGB = max(c, max(max(n, s), max(e, w)));
+      vec3 amp = clamp(min(minRGB, 1.0 - maxRGB) / max(maxRGB, vec3(0.001)), 0.0, 1.0);
+      amp = sqrt(amp);
+      vec3 weight = -amp * mix(0.125, 0.22, uSharpness);
+      return clamp((c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight), 0.0, 1.0);
+    }
 
     void main() {
       vec2 uv = vUv;
@@ -192,10 +206,12 @@ const portraitMat = new THREE.ShaderMaterial({
         }
       }
 
-      // 3. Map local UV into the active atlas cell with half-pixel margin to prevent edge bleeding
+      // 3. Map local UV into the active atlas cell with half-pixel margin + GPU CAS sharpening
       vec2 safeUv = clamp(uv, vec2(0.003, 0.002), vec2(0.997, 0.998));
       vec2 atlasUv = uCellOffset + safeUv * uCellScale;
-      vec4 col = texture2D(uAtlas, atlasUv);
+      vec2 minUv = uCellOffset + uTexelSize * 1.5;
+      vec2 maxUv = uCellOffset + uCellScale - uTexelSize * 1.5;
+      vec4 col = vec4(sampleCAS(atlasUv, minUv, maxUv), 1.0);
 
       // Soft warm cheek glow when happy & facing front
       if (uHappy > 0.01 && uFrontWeight > 0.01) {
