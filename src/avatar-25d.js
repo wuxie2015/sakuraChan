@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {initDialogue} from './dialogue.js';
 import {createSpeechVisemes} from './speech-visemes.js';
+import {getCharacter} from './characters.js';
 import './style.css';
 
 const params = new URLSearchParams(location.search);
@@ -8,19 +9,15 @@ const isInterpret = params.get('mode') === 'interpret';
 const reviewExpression = params.get('expression');
 const initialView = params.get('pose') === 'full' ? 'full' : 'portrait';
 const initialYaw = Number.isFinite(Number(params.get('yaw'))) ? ((Number(params.get('yaw')) % 360) + 360) % 360 : 0;
+const initialCharId = params.get('character') || localStorage.getItem('silk-character') || 'silk';
 
 const mount = document.querySelector('#scene');
 const loadingEl = document.querySelector('#loading');
 const hintEl = document.querySelector('.scene-hint');
-const viewSwitch = document.querySelector('.view-switch');
+const characterSwitch = document.querySelector('.character-switch');
 
-if (viewSwitch) {
-  if (isInterpret) {
-    viewSwitch.hidden = true;
-  } else {
-    viewSwitch.href = '?view=3d';
-    viewSwitch.textContent = '查看 3D 版';
-  }
+if (characterSwitch && isInterpret) {
+  characterSwitch.hidden = true;
 }
 
 if (isInterpret) {
@@ -640,32 +637,109 @@ function animate(now) {
   renderer.render(scene, camera);
 }
 
-// Load core front assets first for instant startup, then stream the remaining 7 turntable angles
-Promise.all([
-  loadTex(ANGLE_URLS[0], true),
-  loadTex('/character/live25d/maps.png', false),
-  loadTex('/character/live25d/blink.png', true),
-  loadTex('/character/live25d/speak.png', true),
-  loadTex('/character/live25d/happy.png', true),
-]).then(([base, maps, blink, speak, happy]) => {
-  if (!base) {
-    if (loadingEl) loadingEl.textContent = '2.5D 角色资源加载失败，请刷新页面。';
-    return;
-  }
-  turntableTextures[0] = base;
-  uniforms.uTexA.value = base;
-  uniforms.uTexB.value = base;
-  if (maps) uniforms.uMaps.value = maps;
-  if (blink) uniforms.uBlinkMap.value = blink;
-  if (speak) uniforms.uSpeakMap.value = speak;
-  if (happy) uniforms.uHappyMap.value = happy;
-  if (loadingEl) loadingEl.hidden = true;
-  requestAnimationFrame(animate);
+// Character switching & asset loader (supports Silk, Kanna, and future 2.5D characters)
+let activeCharacter = getCharacter(initialCharId);
+let loadRevision = 0;
+let animationStarted = false;
 
-  // Load the remaining 7 turntable angles in parallel
-  ANGLE_URLS.slice(1).forEach((url, i) => {
-    void loadTex(url, true).then(tex => {
-      if (tex) turntableTextures[i + 1] = tex;
+function updateCharacterUI(char) {
+  document.title = `${char.name} · 对话室`;
+  const mono = document.querySelector('.chat-header .monogram');
+  const title = document.querySelector('.chat-header h1');
+  const welcome = document.querySelector('#messages .welcome');
+  const msgInput = document.querySelector('#message');
+  if (mono) {
+    mono.textContent = char.monogram;
+    mono.style.background = char.accent;
+  }
+  if (title) title.textContent = char.name;
+  if (welcome) welcome.textContent = char.greeting;
+  if (msgInput) msgInput.placeholder = char.placeholder;
+  document.querySelectorAll('.character-switch button[data-character]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.character === char.id));
+  });
+}
+
+function selectCharacter(id, isInitial = false) {
+  const char = getCharacter(id);
+  activeCharacter = char;
+  localStorage.setItem('silk-character', char.id);
+  updateCharacterUI(char);
+
+  const preset = view === 'portrait' ? char.portraitCam : char.fullCam;
+  camTarget.x = preset.x;
+  camTarget.y = preset.y;
+  camTarget.z = preset.z;
+  uniforms.uFaceRect.value.set(...char.faceRect);
+
+  if (!isInitial) {
+    yawDeg = 0;
+    yawVelocity = 0;
+    resetTargetYaw = null;
+  }
+
+  const rev = ++loadRevision;
+  const dir = char.assetDir;
+  const angleUrls = [
+    `${dir}/base.png`,
+    `${dir}/angle_045.png`,
+    `${dir}/angle_090.png`,
+    `${dir}/angle_135.png`,
+    `${dir}/angle_180.png`,
+    `${dir}/angle_225.png`,
+    `${dir}/angle_270.png`,
+    `${dir}/angle_315.png`,
+  ];
+
+  if (loadingEl) {
+    loadingEl.hidden = false;
+    loadingEl.textContent = `正在载入「${char.name}」…`;
+  }
+
+  Promise.all([
+    loadTex(angleUrls[0], true),
+    loadTex(`${dir}/maps.png`, false),
+    loadTex(`${dir}/blink.png`, true),
+    loadTex(`${dir}/speak.png`, true),
+    loadTex(`${dir}/happy.png`, true),
+  ]).then(([base, maps, blink, speak, happy]) => {
+    if (rev !== loadRevision) return;
+    if (!base) {
+      if (loadingEl) {
+        loadingEl.hidden = false;
+        loadingEl.textContent = `暂未放置「${char.name}」立绘（请放到 public${dir}/base.png），可点右上角切回 Silk。`;
+      }
+      return;
+    }
+    turntableTextures.fill(null);
+    turntableTextures[0] = base;
+    uniforms.uTexA.value = base;
+    uniforms.uTexB.value = base;
+    uniforms.uMaps.value = maps || emptyTex;
+    uniforms.uBlinkMap.value = blink || emptyTex;
+    uniforms.uSpeakMap.value = speak || emptyTex;
+    uniforms.uHappyMap.value = happy || emptyTex;
+    if (loadingEl) loadingEl.hidden = true;
+    if (!animationStarted) {
+      animationStarted = true;
+      requestAnimationFrame(animate);
+    }
+
+    // Stream remaining 7 turnaround angles in parallel
+    angleUrls.slice(1).forEach((url, i) => {
+      void loadTex(url, true).then(tex => {
+        if (rev === loadRevision && tex) turntableTextures[i + 1] = tex;
+      });
     });
   });
+}
+
+document.querySelectorAll('.character-switch button[data-character]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.character !== activeCharacter.id) {
+      selectCharacter(btn.dataset.character, false);
+    }
+  });
 });
+
+selectCharacter(initialCharId, true);
