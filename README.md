@@ -26,22 +26,6 @@
 
 验证命令为 `npm test` 和 `npm run build`。
 
-## 模型资源与来源
-
-原模型：[MissQing · 调月莉音 / Rio_Uniform_Free](https://booth.pm/en/items/6727723)。本地角色使用该免费版本的部分网格。
-
-本项目仅在本机使用。原模型页面写明禁止模型再分发及商业使用；模型及提取的数据没有被本项目代码的许可覆盖，因此 `.local-assets/` 与 `public/models/` 均已排除出 Git，也没有发布到外部服务器。
-
-本地资源：
-
-- `.local-assets/Rio_Uniform_Free_v1.0.pmx.gz`：源模型。
-- `.local-assets/stockings.json`：来自[原实验站](https://fabric-tear.vercel.app/)的布料网格数据。
-- `public/models/stockings.json`、`shoes.json`、`hands.json`、`head.json`：3D 版的本地运行数据。
-- `public/character/silk-cel-portrait.png`：依据用户提供的参考图制作的透明半身立绘，由 2D 版加载。
-- `public/character/actions/`：2D 转身、跑步和接听动画的透明 WebP 帧。
-
-资源已准备好。若修改了本地源模型，可以运行 `npm run prepare:models` 重新提取。仅复制代码而未带上上述本地模型时，需要先按原作者条件取得模型资源。
-
 Three.js 与 Vite 保留各自许可证。
 
 ## 面部审查

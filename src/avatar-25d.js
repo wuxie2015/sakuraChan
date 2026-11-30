@@ -33,24 +33,24 @@ const renderer = new THREE.WebGLRenderer({
   alpha: false,
   powerPreference: 'high-performance',
 });
-renderer.setClearColor('#191a1c', 1);
+renderer.setClearColor('#2b2b2e', 1);
 renderer.setPixelRatio(Math.min(devicePixelRatio * 1.5, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 mount.appendChild(renderer.domElement);
-renderer.domElement.setAttribute('aria-label', 'Silk 2.5D 角色，左右无级 360° 拖动旋转，滚轮缩放，双击回正');
+renderer.domElement.setAttribute('aria-label', 'Silk 2.5D 角色，左右 360° 拖动旋转，滚轮缩放，双击回正');
 renderer.domElement.tabIndex = 0;
 
 if (hintEl && !isInterpret) {
   hintEl.hidden = false;
-  hintEl.textContent = '左右无级 360° 拖动旋转 · 滚轮缩放 · 双击回正';
+  hintEl.textContent = '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正';
 }
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
 camera.position.set(0, 0, 3.2);
 
-// Full-screen studio backdrop matching the exact dark charcoal gradient of the 360 turntable video
+// Full-screen studio cyclorama backdrop matching exact portrait lighting gradient
 const bgMat = new THREE.ShaderMaterial({
   depthWrite: false,
   depthTest: false,
@@ -68,17 +68,17 @@ const bgMat = new THREE.ShaderMaterial({
     uniform vec2 uPointer;
     varying vec2 vUv;
     void main() {
-      vec3 topCol = vec3(0.092, 0.098, 0.102);
-      vec3 midCol = vec3(0.138, 0.145, 0.149);
-      vec3 botCol = vec3(0.112, 0.116, 0.120);
-      vec3 col = vUv.y > 0.42
-        ? mix(midCol, topCol, (vUv.y - 0.42) / 0.58)
-        : mix(botCol, midCol, vUv.y / 0.42);
-      vec2 glowCenter = vec2(0.50 + uPointer.x * 0.04, 0.56 - uPointer.y * 0.03);
-      float glow = exp(-dot(vUv - glowCenter, vUv - glowCenter) * 3.0);
-      col += vec3(0.024, 0.025, 0.028) * glow;
-      float vig = smoothstep(1.25, 0.28, length((vUv - 0.5) * vec2(1.22, 1.05)));
-      col *= mix(0.84, 1.0, vig);
+      vec3 topCol = vec3(0.137, 0.137, 0.145);
+      vec3 midCol = vec3(0.184, 0.184, 0.192);
+      vec3 botCol = vec3(0.224, 0.224, 0.232);
+      vec3 col = vUv.y > 0.5
+        ? mix(midCol, topCol, (vUv.y - 0.5) * 2.0)
+        : mix(botCol, midCol, vUv.y * 2.0);
+      vec2 glowCenter = vec2(0.50 + uPointer.x * 0.05, 0.62 - uPointer.y * 0.04);
+      float glow = exp(-dot(vUv - glowCenter, vUv - glowCenter) * 2.8);
+      col += vec3(0.026, 0.026, 0.032) * glow;
+      float vig = smoothstep(1.18, 0.25, length((vUv - 0.5) * vec2(1.22, 1.05)));
+      col *= mix(0.88, 1.0, vig);
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -99,7 +99,6 @@ function loadTex(url, srgb = true) {
         tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         tex.minFilter = THREE.LinearMipmapLinearFilter;
         tex.magFilter = THREE.LinearFilter;
-        tex.generateMipmaps = true;
         tex.wrapS = THREE.ClampToEdgeWrapping;
         tex.wrapT = THREE.ClampToEdgeWrapping;
         resolve(tex);
@@ -114,27 +113,37 @@ const emptyData = new Uint8Array([0, 0, 0, 0]);
 const emptyTex = new THREE.DataTexture(emptyData, 1, 1, THREE.RGBAFormat);
 emptyTex.needsUpdate = true;
 
-// 120 HD stepless frames packed into 10 WebP atlases (4 cols x 3 rows = 12 frames each, 720x1152 per cell)
-const ATLAS_COLS = 4;
-const ATLAS_ROWS = 3;
-const FRAMES_PER_ATLAS = ATLAS_COLS * ATLAS_ROWS; // 12
-const TOTAL_FRAMES = 120; // 3.0 degrees per frame
-const ATLAS_URLS = Array.from({length: 10}, (_, i) => `/character/live25d/spin_${i}.webp`);
-const atlases = new Array(10).fill(null);
+// Face crop rectangle in base portrait UV coordinates (479x1024, crop (144,32,368,256))
+const FACE_RECT = new THREE.Vector4(
+  144 / 479,
+  1 - 256 / 1024,
+  224 / 479,
+  224 / 1024,
+);
 
 const uniforms = {
-  uAtlas: {value: emptyTex},
-  uCellOffset: {value: new THREE.Vector2(0, 1 - 1 / ATLAS_ROWS)},
-  uCellScale: {value: new THREE.Vector2(1 / ATLAS_COLS, 1 / ATLAS_ROWS)},
-  uTexelSize: {value: new THREE.Vector2(1 / (ATLAS_COLS * 720), 1 / (ATLAS_ROWS * 1152))},
-  uSharpness: {value: 0.58},
+  uTexA: {value: emptyTex},
+  uTexB: {value: emptyTex},
+  uBlend: {value: 0},
+  uShiftA: {value: 0},
+  uShiftB: {value: 0},
   uFrontWeight: {value: 1},
+  uMaps: {value: emptyTex},
+  uBlinkMap: {value: emptyTex},
+  uSpeakMap: {value: emptyTex},
+  uHappyMap: {value: emptyTex},
+  uFaceRect: {value: FACE_RECT},
   uParallax: {value: new THREE.Vector2(0, 0)},
+  uGaze: {value: new THREE.Vector2(0, 0)},
   uTime: {value: 0},
   uBreath: {value: 0},
   uBlink: {value: 0},
   uSpeak: {value: 0},
+  uMouthRound: {value: 0},
+  uMouthSpread: {value: 0},
   uHappy: {value: 0},
+  uThinking: {value: 0},
+  uRimStrength: {value: 0.14},
 };
 
 const portraitMat = new THREE.ShaderMaterial({
@@ -149,81 +158,139 @@ const portraitMat = new THREE.ShaderMaterial({
     }
   `,
   fragmentShader: /* glsl */ `
-    uniform sampler2D uAtlas;
-    uniform vec2 uCellOffset;
-    uniform vec2 uCellScale;
-    uniform vec2 uTexelSize;
-    uniform float uSharpness;
+    uniform sampler2D uTexA;
+    uniform sampler2D uTexB;
+    uniform float uBlend;
+    uniform float uShiftA;
+    uniform float uShiftB;
     uniform float uFrontWeight;
+    uniform sampler2D uMaps;
+    uniform sampler2D uBlinkMap;
+    uniform sampler2D uSpeakMap;
+    uniform sampler2D uHappyMap;
+    uniform vec4 uFaceRect;
     uniform vec2 uParallax;
+    uniform vec2 uGaze;
     uniform float uTime;
     uniform float uBreath;
     uniform float uBlink;
     uniform float uSpeak;
+    uniform float uMouthRound;
+    uniform float uMouthSpread;
     uniform float uHappy;
+    uniform float uThinking;
+    uniform float uRimStrength;
     varying vec2 vUv;
 
-    // Real-time Contrast Adaptive Sharpening (CAS) inside the active atlas cell
-    vec3 sampleCAS(vec2 atlasUv, vec2 minUv, vec2 maxUv) {
-      vec3 c = texture2D(uAtlas, atlasUv).rgb;
-      vec3 n = texture2D(uAtlas, clamp(atlasUv + vec2(0.0, uTexelSize.y), minUv, maxUv)).rgb;
-      vec3 s = texture2D(uAtlas, clamp(atlasUv - vec2(0.0, uTexelSize.y), minUv, maxUv)).rgb;
-      vec3 e = texture2D(uAtlas, clamp(atlasUv + vec2(uTexelSize.x, 0.0), minUv, maxUv)).rgb;
-      vec3 w = texture2D(uAtlas, clamp(atlasUv - vec2(uTexelSize.x, 0.0), minUv, maxUv)).rgb;
-      vec3 minRGB = min(c, min(min(n, s), min(e, w)));
-      vec3 maxRGB = max(c, max(max(n, s), max(e, w)));
-      vec3 amp = clamp(min(minRGB, 1.0 - maxRGB) / max(maxRGB, vec3(0.001)), 0.0, 1.0);
-      amp = sqrt(amp);
-      vec3 weight = -amp * mix(0.125, 0.22, uSharpness);
-      return clamp((c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight), 0.0, 1.0);
+    // 8-step Parallax Occlusion Mapping for crisp, non-smeared 2.5D depth
+    vec2 parallaxUv(vec2 uv, vec2 shift) {
+      const int STEPS = 8;
+      float layerStep = 1.0 / float(STEPS);
+      vec2 deltaUv = shift * layerStep;
+      vec2 curUv = uv;
+      float curLayer = 1.0;
+      float mapDepth = texture2D(uMaps, clamp(curUv, 0.002, 0.998)).r;
+      for (int i = 0; i < STEPS; i++) {
+        if (curLayer <= mapDepth) break;
+        curUv -= deltaUv;
+        curLayer -= layerStep;
+        mapDepth = texture2D(uMaps, clamp(curUv, 0.002, 0.998)).r;
+      }
+      vec2 prevUv = curUv + deltaUv;
+      float afterD = mapDepth - curLayer;
+      float beforeD = texture2D(uMaps, clamp(prevUv, 0.002, 0.998)).r - (curLayer + layerStep);
+      float w = clamp(afterD / max(0.0001, afterD - beforeD), 0.0, 1.0);
+      return mix(curUv, prevUv, w);
+    }
+
+    vec4 sampleTurntable(vec2 uv) {
+      // Smooth 2.5D parallax cross-warp between adjacent 45-degree turntable views
+      if (uBlend <= 0.001) {
+        return texture2D(uTexA, clamp(uv, 0.001, 0.999));
+      }
+      if (uBlend >= 0.999) {
+        return texture2D(uTexB, clamp(uv, 0.001, 0.999));
+      }
+      float d = texture2D(uMaps, clamp(uv, 0.002, 0.998)).r;
+      float fg = smoothstep(0.05, 0.55, d);
+      vec2 uvA = clamp(uv + vec2(uShiftA * fg, 0.0), 0.001, 0.999);
+      vec2 uvB = clamp(uv + vec2(uShiftB * fg, 0.0), 0.001, 0.999);
+      vec4 colA = texture2D(uTexA, uvA);
+      vec4 colB = texture2D(uTexB, uvB);
+      return mix(colA, colB, uBlend);
     }
 
     void main() {
-      vec2 uv = vUv;
+      // 1. Multi-step 2.5D parallax shift
+      vec2 shift = uParallax * vec2(0.036, 0.020);
+      vec2 pUv = parallaxUv(vUv + shift * 0.52, shift);
 
-      // 1. Subtle organic breathing on upper torso (works at all 360 degrees)
-      float breathMask = exp(-dot((uv - vec2(0.50, 0.72)) / vec2(0.26, 0.14), (uv - vec2(0.50, 0.72)) / vec2(0.26, 0.14)));
-      uv.y -= uBreath * 0.0028 * breathMask;
-      uv.x += (uv.x - 0.50) * (-uBreath * 0.008 * breathMask);
+      vec3 maps = texture2D(uMaps, clamp(pUv, 0.002, 0.998)).rgb;
+      float depth = maps.r;
+      float swayMask = maps.g;
+      float breathMask = maps.b;
 
-      // 2. Subtle front-view procedural eye blink & speaking mouth elasticity
-      if (uFrontWeight > 0.01) {
-        // Left & right eye centers in 448x720 cropped frame (v=0 bottom, v=1 top)
-        if (uBlink > 0.005) {
-          vec2 lEye = vec2(0.466, 0.854);
-          vec2 rEye = vec2(0.530, 0.854);
-          float lM = exp(-dot((uv - lEye) / vec2(0.022, 0.011), (uv - lEye) / vec2(0.022, 0.011)));
-          float rM = exp(-dot((uv - rEye) / vec2(0.022, 0.011), (uv - rEye) / vec2(0.022, 0.011)));
-          float eyeW = clamp(lM + rM, 0.0, 1.0) * uBlink * uFrontWeight;
-          // Gently close upper eyelid downward over iris
-          uv.y += eyeW * 0.0095 * smoothstep(0.844, 0.864, uv.y);
-        }
-        if (uSpeak > 0.005) {
-          vec2 mouth = vec2(0.498, 0.822);
-          float mMask = exp(-dot((uv - mouth) / vec2(0.020, 0.012), (uv - mouth) / vec2(0.020, 0.012)));
-          // Subtle jaw drop while speaking
-          uv.y += (uv.y - mouth.y) * (-uSpeak * 0.24 * mMask * uFrontWeight);
+      // 2. Gentle organic breathing (chest lift + micro width expansion)
+      float breathY = uBreath * 0.0036 * breathMask;
+      float breathX = (pUv.x - 0.542) * (-uBreath * 0.011 * breathMask);
+      pUv += vec2(breathX, -breathY);
+
+      // 3. Soft hair & skirt breeze wave
+      float wave1 = sin(uTime * 1.55 - pUv.y * 10.5 + pUv.x * 4.0);
+      float wave2 = sin(uTime * 2.45 - pUv.y * 16.0 - pUv.x * 3.0);
+      vec2 breeze = vec2(
+        (wave1 * 0.0026 + wave2 * 0.0010) * swayMask,
+        (wave1 * 0.0006) * swayMask
+      );
+      pUv += breeze;
+
+      // 4. Subtle eye gaze tracking (active near front 0 deg)
+      vec2 fUv = (pUv - uFaceRect.xy) / uFaceRect.zw;
+      vec2 baseUv = pUv;
+      if (uFrontWeight > 0.01 && fUv.x > 0.0 && fUv.x < 1.0 && fUv.y > 0.0 && fUv.y < 1.0) {
+        vec2 leftIris = vec2(0.428, 0.586);
+        vec2 rightIris = vec2(0.620, 0.586);
+        float lMask = exp(-dot((fUv - leftIris) / vec2(0.044, 0.036), (fUv - leftIris) / vec2(0.044, 0.036)));
+        float rMask = exp(-dot((fUv - rightIris) / vec2(0.044, 0.036), (fUv - rightIris) / vec2(0.044, 0.036)));
+        float eyeMask = clamp(lMask + rMask, 0.0, 1.0) * (1.0 - uBlink) * uFrontWeight;
+        baseUv -= uGaze * vec2(0.0022, 0.0013) * eyeMask;
+        if (uThinking > 0.001) {
+          baseUv -= vec2(0.0014, 0.0011) * uThinking * eyeMask;
         }
       }
 
-      // 3. Map local UV into the active atlas cell with half-pixel margin + GPU CAS sharpening
-      vec2 safeUv = clamp(uv, vec2(0.003, 0.002), vec2(0.997, 0.998));
-      vec2 atlasUv = uCellOffset + safeUv * uCellScale;
-      vec2 minUv = uCellOffset + uTexelSize * 1.5;
-      vec2 maxUv = uCellOffset + uCellScale - uTexelSize * 1.5;
-      vec4 col = vec4(sampleCAS(atlasUv, minUv, maxUv), 1.0);
+      vec4 col = sampleTurntable(baseUv);
 
-      // Soft warm cheek glow when happy & facing front
-      if (uHappy > 0.01 && uFrontWeight > 0.01) {
-        float blushL = exp(-dot((uv - vec2(0.462, 0.836)) / vec2(0.022, 0.012), (uv - vec2(0.462, 0.836)) / vec2(0.022, 0.012)));
-        float blushR = exp(-dot((uv - vec2(0.534, 0.836)) / vec2(0.022, 0.012), (uv - vec2(0.534, 0.836)) / vec2(0.022, 0.012)));
-        float blush = clamp(blushL + blushR, 0.0, 1.0) * uHappy * uFrontWeight * 0.14;
-        col.rgb = mix(col.rgb, col.rgb * vec3(1.12, 0.92, 0.92), blush);
+      // 5. Pixel-aligned RGBA expression patches (front view)
+      if (uFrontWeight > 0.01 && fUv.x > 0.005 && fUv.x < 0.995 && fUv.y > 0.005 && fUv.y < 0.995) {
+        if (uHappy > 0.002) {
+          vec4 hap = texture2D(uHappyMap, fUv);
+          col.rgb = mix(col.rgb, hap.rgb, hap.a * uHappy * uFrontWeight);
+        }
+        if (uSpeak > 0.002) {
+          vec2 mouthCenter = vec2(0.525, 0.438);
+          vec2 mUv = fUv - mouthCenter;
+          mUv.x *= 1.0 + uMouthRound * 0.16 - uMouthSpread * 0.12;
+          mUv.y *= 1.0 - uMouthRound * 0.08 + uMouthSpread * 0.06;
+          vec4 spk = texture2D(uSpeakMap, clamp(mouthCenter + mUv, 0.001, 0.999));
+          col.rgb = mix(col.rgb, spk.rgb, spk.a * uSpeak * uFrontWeight);
+        }
+        if (uBlink > 0.002) {
+          vec4 blk = texture2D(uBlinkMap, fUv);
+          col.rgb = mix(col.rgb, blk.rgb, blk.a * uBlink * uFrontWeight);
+        }
       }
 
-      // 4. Seamless edge feathering into studio backdrop
-      float edgeX = smoothstep(0.0, 0.14, vUv.x) * smoothstep(1.0, 0.86, vUv.x);
-      float edgeY = smoothstep(0.0, 0.04, vUv.y) * smoothstep(1.0, 0.96, vUv.y);
+      // 6. Subtle interactive studio rim-light shimmer on foreground silhouette
+      float dR = texture2D(uMaps, clamp(pUv + vec2(0.006, 0.0), 0.002, 0.998)).r;
+      float dL = texture2D(uMaps, clamp(pUv - vec2(0.006, 0.0), 0.002, 0.998)).r;
+      float edgeGrad = clamp((dL - dR) * uParallax.x * 2.2 + abs(dL - dR) * 0.45, 0.0, 1.0);
+      float rim = edgeGrad * smoothstep(0.15, 0.55, depth) * uRimStrength;
+      col.rgb += vec3(0.84, 0.88, 0.98) * rim * 0.32;
+
+      // 7. Seamless horizontal & vertical edge feathering into studio backdrop
+      float edgeX = smoothstep(0.0, 0.09, vUv.x) * smoothstep(1.0, 0.91, vUv.x);
+      float edgeY = smoothstep(0.0, 0.035, vUv.y) * smoothstep(1.0, 0.965, vUv.y);
       col.a = edgeX * edgeY;
 
       gl_FragColor = col;
@@ -232,29 +299,29 @@ const portraitMat = new THREE.ShaderMaterial({
   `,
 });
 
-const ASPECT = 448 / 720;
+const ASPECT = 479 / 1024;
 const PLANE_H = 2.0;
 const PLANE_W = PLANE_H * ASPECT;
 const card = new THREE.Mesh(new THREE.PlaneGeometry(PLANE_W, PLANE_H, 1, 1), portraitMat);
 scene.add(card);
 
-// Camera presets: portrait (waist-up close-up) vs full (head-to-toe)
+// Camera presets: portrait (waist-up) vs full (head-to-toe)
 let view = initialView;
-const camTarget = {x: 0.0, y: 0.44, z: 1.92};
-const camCurrent = {x: 0.0, y: 0.44, z: 1.92};
+const camTarget = {x: 0.038, y: 0.54, z: 1.82};
+const camCurrent = {x: 0.038, y: 0.54, z: 1.82};
 let zoomFactor = 1.0;
 
 function applyViewPreset(nextView, immediate = false) {
   view = nextView;
   zoomFactor = 1.0;
   if (view === 'portrait') {
-    camTarget.x = 0.0;
-    camTarget.y = 0.44;
-    camTarget.z = 1.92;
+    camTarget.x = 0.038;
+    camTarget.y = 0.54;
+    camTarget.z = 1.82;
   } else {
-    camTarget.x = 0.0;
+    camTarget.x = 0.025;
     camTarget.y = 0.0;
-    camTarget.z = 3.58;
+    camTarget.z = 3.62;
   }
   if (immediate) {
     camCurrent.x = camTarget.x;
@@ -271,12 +338,25 @@ document.querySelectorAll('.scene-tools button[data-view]').forEach(btn => {
 });
 applyViewPreset(view, true);
 
-// Stepless 360-degree rotation state (NO magnetic snap — stop cleanly at ANY degree!)
-let yawDeg = initialYaw;
-let yawVelocity = 0;
-let resetTargetYaw = null;
+// 8-angle 360-degree turntable state
+const ANGLE_URLS = [
+  '/character/live25d/base.png',
+  '/character/live25d/angle_045.png',
+  '/character/live25d/angle_090.png',
+  '/character/live25d/angle_135.png',
+  '/character/live25d/angle_180.png',
+  '/character/live25d/angle_225.png',
+  '/character/live25d/angle_270.png',
+  '/character/live25d/angle_315.png',
+];
+const turntableTextures = new Array(8).fill(null);
+
+let yawDeg = initialYaw;       // Continuous 0..360 deg
+let yawVelocity = 0;           // Inertial spin velocity (deg/s)
+let resetTargetYaw = null;     // Smooth glide back to 0 deg on double-click
 let pitchDrag = 0;
 
+// Interactive pointer parallax + 360-degree horizontal drag + scroll zoom
 const pointerTarget = {x: 0, y: 0};
 const pointerCurrent = {x: 0, y: 0};
 let dragging = false;
@@ -292,16 +372,17 @@ mount.addEventListener('pointermove', e => {
     const dy = e.clientY - lastPointer.y;
     const now = performance.now();
     const dt = Math.max(0.008, (now - lastMoveTime) * 0.001);
-    const dYaw = -dx * 0.45;
+    // Dragging left turns character clockwise (0 -> 45 -> 90 -> 180 -> 270 -> 360)
+    const dYaw = -dx * 0.42;
     yawDeg = ((yawDeg + dYaw) % 360 + 360) % 360;
-    yawVelocity = THREE.MathUtils.clamp(dYaw / dt, -320, 320);
-    pitchDrag = THREE.MathUtils.clamp(pitchDrag - dy * 0.004, -0.55, 0.55);
+    yawVelocity = THREE.MathUtils.clamp(dYaw / dt, -260, 260);
+    pitchDrag = THREE.MathUtils.clamp(pitchDrag - dy * 0.0045, -0.65, 0.65);
     resetTargetYaw = null;
     lastPointer = {x: e.clientX, y: e.clientY};
     lastMoveTime = now;
   } else {
-    pointerTarget.x = THREE.MathUtils.clamp(nx * 0.65, -0.75, 0.75);
-    pointerTarget.y = THREE.MathUtils.clamp(ny * 0.55, -0.55, 0.55);
+    pointerTarget.x = THREE.MathUtils.clamp(nx * 0.72, -0.82, 0.82);
+    pointerTarget.y = THREE.MathUtils.clamp(ny * 0.62, -0.62, 0.62);
   }
 });
 
@@ -318,7 +399,7 @@ mount.addEventListener('pointerdown', e => {
 const endDrag = () => {
   if (!dragging) return;
   dragging = false;
-  if (performance.now() - lastMoveTime > 80) yawVelocity = 0;
+  if (performance.now() - lastMoveTime > 90) yawVelocity = 0;
 };
 mount.addEventListener('pointerup', endDrag);
 mount.addEventListener('pointercancel', endDrag);
@@ -370,6 +451,7 @@ if (isInterpret) {
   initDialogue(onSpeech, onExpression);
 }
 
+// Resize handling
 function resize() {
   const {width, height} = mount.getBoundingClientRect();
   if (!width || !height) return;
@@ -380,12 +462,16 @@ function resize() {
 new ResizeObserver(resize).observe(mount);
 resize();
 
+// Animation loop
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let lastTime = 0;
-let nextBlinkAt = 2.4;
+let nextBlinkAt = 2.2;
 let blinkTimer = -1;
 let speakSmooth = 0;
+let roundSmooth = 0;
+let spreadSmooth = 0;
 let happySmooth = 0;
+let thinkingSmooth = 0;
 const tiltCurrent = {x: 0, z: 0};
 
 function shortestDeltaDeg(from, to) {
@@ -399,7 +485,7 @@ function animate(now) {
   lastTime = t;
   const motionScale = reducedMotion.matches ? 0.15 : 1.0;
 
-  // Smooth inertial glide — stops cleanly at ANY arbitrary degree (stepless 360!)
+  // Inertial 360-degree rotation + magnetic snap to nearest crisp 45-degree view on release
   if (!dragging) {
     if (resetTargetYaw !== null) {
       const delta = shortestDeltaDeg(yawDeg, resetTargetYaw);
@@ -409,60 +495,85 @@ function animate(now) {
       } else {
         yawDeg = ((yawDeg + delta * (1 - Math.exp(-dt * 7.5))) % 360 + 360) % 360;
       }
-    } else if (Math.abs(yawVelocity) > 0.5) {
+    } else if (Math.abs(yawVelocity) > 18.0) {
       yawDeg = ((yawDeg + yawVelocity * dt) % 360 + 360) % 360;
-      yawVelocity *= Math.exp(-dt * 4.5);
+      yawVelocity *= Math.exp(-dt * 5.2);
     } else {
       yawVelocity = 0;
+      // Gently snap to the nearest crisp 45-degree turntable frame so resting views never ghost
+      const nearestDetent = (Math.round(yawDeg / 45.0) * 45.0) % 360;
+      const snapDelta = shortestDeltaDeg(yawDeg, nearestDetent);
+      if (Math.abs(snapDelta) < 0.15) {
+        yawDeg = nearestDetent;
+      } else {
+        yawDeg = ((yawDeg + snapDelta * (1 - Math.exp(-dt * 9.5))) % 360 + 360) % 360;
+      }
     }
     pitchDrag = THREE.MathUtils.lerp(pitchDrag, 0, 1 - Math.exp(-dt * 3.0));
   }
 
-  // Pick the exact native frame out of 120 (3.0 deg/frame -> stepless & razor-sharp!)
-  const frameIdx = Math.round((yawDeg / 360.0) * TOTAL_FRAMES) % TOTAL_FRAMES;
-  const atlasIdx = Math.floor(frameIdx / FRAMES_PER_ATLAS);
-  const localIdx = frameIdx % FRAMES_PER_ATLAS;
-  const col = localIdx % ATLAS_COLS;
-  const row = Math.floor(localIdx / ATLAS_COLS);
+  // Select the two adjacent 45-degree turntable keyframes (tight midpoint blend prevents ghosting)
+  const slot = yawDeg / 45.0;
+  const idxA = Math.floor(slot) % 8;
+  const idxB = (idxA + 1) % 8;
+  const frac = slot - Math.floor(slot);
+  const tightFrac = THREE.MathUtils.smoothstep(frac, 0.32, 0.68);
+  const smoothBlend = tightFrac * tightFrac * (3.0 - 2.0 * tightFrac);
 
-  const activeAtlas = atlases[atlasIdx] || atlases[0] || emptyTex;
-  uniforms.uAtlas.value = activeAtlas;
-  // WebGL texture V=0 is bottom, PIL row=0 is top -> flip row index
-  uniforms.uCellOffset.value.set(
-    col / ATLAS_COLS,
-    1.0 - (row + 1) / ATLAS_ROWS,
-  );
+  const texA = turntableTextures[idxA] || turntableTextures[0] || emptyTex;
+  const texB = turntableTextures[idxB] || texA;
+  uniforms.uTexA.value = texA;
+  uniforms.uTexB.value = texB;
+  uniforms.uBlend.value = texA === texB ? 0.0 : smoothBlend;
+  // Directional foreground shift during cross-fade to create continuous 3D turn illusion
+  uniforms.uShiftA.value = frac * 0.022;
+  uniforms.uShiftB.value = -(1.0 - frac) * 0.022;
 
+  // Front-view weight for facial expressions (1.0 at 0 deg, fading out cleanly by 24 deg)
   const distFromFront = Math.abs(shortestDeltaDeg(yawDeg, 0));
-  const frontWeight = 1.0 - THREE.MathUtils.smoothstep(distFromFront, 4.0, 14.0);
+  const frontWeight = 1.0 - THREE.MathUtils.smoothstep(distFromFront, 6.0, 24.0);
   uniforms.uFrontWeight.value = frontWeight;
 
-  // Subtle hover parallax & expression head tilt
-  const idleX = Math.sin(t * 0.55) * 0.06 * motionScale;
+  // Subtle idle micro-drift + hover parallax
+  const idleX = Math.sin(t * 0.55) * 0.08 * motionScale;
   const idleY = Math.cos(t * 0.41) * 0.04 * motionScale;
-  const smooth = 1 - Math.exp(-dt * 6.5);
-  pointerCurrent.x = THREE.MathUtils.lerp(pointerCurrent.x, pointerTarget.x + idleX, smooth);
-  pointerCurrent.y = THREE.MathUtils.lerp(pointerCurrent.y, pointerTarget.y + pitchDrag + idleY, smooth);
+  const targetPx = THREE.MathUtils.clamp(pointerTarget.x + idleX, -1.0, 1.0);
+  const targetPy = THREE.MathUtils.clamp(pointerTarget.y + pitchDrag + idleY, -0.8, 0.8);
 
-  let goalTiltZ = 0, goalTiltX = 0;
-  if (expression === 'happy') { goalTiltZ = 0.020; goalTiltX = -0.010; }
-  else if (expression === 'thinking') { goalTiltZ = -0.024; goalTiltX = 0.014; }
-  else if (expression === 'surprised') { goalTiltX = -0.018; }
-  else if (expression === 'concerned') { goalTiltZ = -0.016; goalTiltX = 0.016; }
+  const smooth = 1 - Math.exp(-dt * 6.5);
+  pointerCurrent.x = THREE.MathUtils.lerp(pointerCurrent.x, targetPx, smooth);
+  pointerCurrent.y = THREE.MathUtils.lerp(pointerCurrent.y, targetPy, smooth);
+
+  // Expression gesture head tilt (scaled by frontWeight)
+  let goalTiltZ = 0;
+  let goalTiltX = 0;
+  if (expression === 'happy') { goalTiltZ = 0.022; goalTiltX = -0.012; }
+  else if (expression === 'thinking') { goalTiltZ = -0.026; goalTiltX = 0.015; }
+  else if (expression === 'surprised') { goalTiltX = -0.020; }
+  else if (expression === 'concerned') { goalTiltZ = -0.018; goalTiltX = 0.018; }
+  else if (expression === 'reply') { goalTiltZ = 0.012; }
 
   tiltCurrent.x = THREE.MathUtils.lerp(tiltCurrent.x, goalTiltX * frontWeight, 1 - Math.exp(-dt * 4.5));
   tiltCurrent.z = THREE.MathUtils.lerp(tiltCurrent.z, goalTiltZ * frontWeight, 1 - Math.exp(-dt * 4.5));
 
-  card.rotation.y = pointerCurrent.x * 0.045;
-  card.rotation.x = -pointerCurrent.y * 0.045 + tiltCurrent.x;
-  card.rotation.z = tiltCurrent.z + Math.sin(t * 0.8) * 0.003 * motionScale;
+  // Subtle physical plane tilt matching hover & between-frame turn momentum
+  const localYawTilt = (frac > 0.5 ? frac - 1.0 : frac) * 0.10;
+  card.rotation.y = pointerCurrent.x * 0.075 - localYawTilt;
+  card.rotation.x = -pointerCurrent.y * 0.052 + tiltCurrent.x;
+  card.rotation.z = tiltCurrent.z + Math.sin(t * 0.8) * 0.0035 * motionScale;
 
-  uniforms.uParallax.value.set(pointerCurrent.x, pointerCurrent.y);
+  uniforms.uParallax.value.set(pointerCurrent.x * (0.45 + 0.55 * frontWeight), pointerCurrent.y);
+  uniforms.uGaze.value.set(
+    THREE.MathUtils.clamp(pointerCurrent.x * 0.9, -1, 1),
+    THREE.MathUtils.clamp(pointerCurrent.y * 0.9, -1, 1),
+  );
   bgMat.uniforms.uPointer.value.set(pointerCurrent.x, pointerCurrent.y);
+
+  // Breathing & time
   uniforms.uTime.value = t * motionScale;
   uniforms.uBreath.value = (Math.sin(t * 1.48) * 0.5 + 0.5) * motionScale;
 
-  // Blinking
+  // Natural blinking
   let blinkVal = 0;
   if (reviewExpression === 'blink') {
     blinkVal = 1.0;
@@ -473,35 +584,52 @@ function animate(now) {
     }
     if (blinkTimer >= 0) {
       blinkTimer += dt;
-      if (blinkTimer >= 0.22) blinkTimer = -1;
-      else {
-        const u = blinkTimer / 0.22;
-        blinkVal = u < 0.42 ? Math.sin((u / 0.42) * Math.PI * 0.5) : Math.cos(((u - 0.42) / 0.58) * Math.PI * 0.5);
+      const dur = 0.24;
+      if (blinkTimer >= dur) {
+        blinkTimer = -1;
+      } else {
+        const u = blinkTimer / dur;
+        blinkVal = u < 0.42
+          ? Math.sin((u / 0.42) * Math.PI * 0.5)
+          : Math.cos(((u - 0.42) / 0.58) * Math.PI * 0.5);
       }
     }
   }
   uniforms.uBlink.value = blinkVal;
 
-  // Speaking
-  let targetOpen = 0;
+  // Speech lip-sync
+  let targetOpen = 0, targetRound = 0, targetSpread = 0;
   if (reviewExpression === 'speaking') {
-    targetOpen = 0.9;
+    targetOpen = 0.92;
   } else if (speaking) {
     if (analyser && samples && visemes) {
       analyser.getFloatTimeDomainData(samples);
-      targetOpen = THREE.MathUtils.clamp(visemes(samples).open * 1.15, 0, 1);
+      const pose = visemes(samples);
+      targetOpen = THREE.MathUtils.clamp(pose.open * 1.15, 0, 1);
+      targetRound = pose.round;
+      targetSpread = pose.spread;
     } else {
-      targetOpen = 0.35 + 0.45 * Math.abs(Math.sin(t * 11.5));
+      targetOpen = 0.35 + 0.45 * Math.abs(Math.sin(t * 11.5)) * (0.6 + 0.4 * Math.sin(t * 4.3));
     }
   }
-  speakSmooth = THREE.MathUtils.lerp(speakSmooth, targetOpen, 1 - Math.exp(-dt * 18));
+  const lipRate = 1 - Math.exp(-dt * 18);
+  speakSmooth = THREE.MathUtils.lerp(speakSmooth, targetOpen, lipRate);
+  roundSmooth = THREE.MathUtils.lerp(roundSmooth, targetRound, lipRate);
+  spreadSmooth = THREE.MathUtils.lerp(spreadSmooth, targetSpread, lipRate);
   uniforms.uSpeak.value = speakSmooth;
+  uniforms.uMouthRound.value = roundSmooth;
+  uniforms.uMouthSpread.value = spreadSmooth;
 
+  // Expression weights
   const wantHappy = expression === 'happy' || expression === 'reply' ? (expression === 'happy' ? 1.0 : 0.45) : 0.0;
-  happySmooth = THREE.MathUtils.lerp(happySmooth, wantHappy, 1 - Math.exp(-dt * 5.0));
+  const wantThinking = expression === 'thinking' ? 1.0 : 0.0;
+  const exprRate = 1 - Math.exp(-dt * 5.0);
+  happySmooth = THREE.MathUtils.lerp(happySmooth, wantHappy, exprRate);
+  thinkingSmooth = THREE.MathUtils.lerp(thinkingSmooth, wantThinking, exprRate);
   uniforms.uHappy.value = happySmooth;
+  uniforms.uThinking.value = thinkingSmooth;
 
-  // Smooth camera framing
+  // Smooth camera zoom & framing
   const camRate = 1 - Math.exp(-dt * 6.0);
   camCurrent.x = THREE.MathUtils.lerp(camCurrent.x, camTarget.x, camRate);
   camCurrent.y = THREE.MathUtils.lerp(camCurrent.y, camTarget.y, camRate);
@@ -512,20 +640,32 @@ function animate(now) {
   renderer.render(scene, camera);
 }
 
-// Load atlas 0 first for instant display, then stream atlases 1..3 in parallel
-loadTex(ATLAS_URLS[0], true).then(first => {
-  if (!first) {
-    if (loadingEl) loadingEl.textContent = '360° 角色资源加载失败，请刷新页面。';
+// Load core front assets first for instant startup, then stream the remaining 7 turntable angles
+Promise.all([
+  loadTex(ANGLE_URLS[0], true),
+  loadTex('/character/live25d/maps.png', false),
+  loadTex('/character/live25d/blink.png', true),
+  loadTex('/character/live25d/speak.png', true),
+  loadTex('/character/live25d/happy.png', true),
+]).then(([base, maps, blink, speak, happy]) => {
+  if (!base) {
+    if (loadingEl) loadingEl.textContent = '2.5D 角色资源加载失败，请刷新页面。';
     return;
   }
-  atlases[0] = first;
-  uniforms.uAtlas.value = first;
+  turntableTextures[0] = base;
+  uniforms.uTexA.value = base;
+  uniforms.uTexB.value = base;
+  if (maps) uniforms.uMaps.value = maps;
+  if (blink) uniforms.uBlinkMap.value = blink;
+  if (speak) uniforms.uSpeakMap.value = speak;
+  if (happy) uniforms.uHappyMap.value = happy;
   if (loadingEl) loadingEl.hidden = true;
   requestAnimationFrame(animate);
 
-  ATLAS_URLS.slice(1).forEach((url, i) => {
+  // Load the remaining 7 turntable angles in parallel
+  ANGLE_URLS.slice(1).forEach((url, i) => {
     void loadTex(url, true).then(tex => {
-      if (tex) atlases[i + 1] = tex;
+      if (tex) turntableTextures[i + 1] = tex;
     });
   });
 });
