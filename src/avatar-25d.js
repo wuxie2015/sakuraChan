@@ -352,17 +352,7 @@ document.querySelectorAll('.scene-tools button[data-view]').forEach(btn => {
 });
 applyViewPreset(view, true);
 
-// 8-angle 360-degree turntable state
-const ANGLE_URLS = [
-  '/character/live25d/base.png',
-  '/character/live25d/angle_045.png',
-  '/character/live25d/angle_090.png',
-  '/character/live25d/angle_135.png',
-  '/character/live25d/angle_180.png',
-  '/character/live25d/angle_225.png',
-  '/character/live25d/angle_270.png',
-  '/character/live25d/angle_315.png',
-];
+// 8-angle 360-degree turntable texture cache
 const turntableTextures = new Array(8).fill(null);
 
 let yawDeg = initialYaw;       // Continuous 0..360 deg
