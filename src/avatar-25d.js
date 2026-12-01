@@ -570,10 +570,9 @@ function animate(now) {
   tiltCurrent.x = THREE.MathUtils.lerp(tiltCurrent.x, goalTiltX * frontWeight, 1 - Math.exp(-dt * 4.5));
   tiltCurrent.z = THREE.MathUtils.lerp(tiltCurrent.z, goalTiltZ * frontWeight, 1 - Math.exp(-dt * 4.5));
 
-  // Subtle physical plane tilt matching hover & between-frame turn momentum
-  const localYawTilt = (frac > 0.5 ? frac - 1.0 : frac) * 0.10;
-  card.rotation.y = pointerCurrent.x * 0.075 - localYawTilt;
-  card.rotation.x = -pointerCurrent.y * 0.052 + tiltCurrent.x;
+  // Keep plane strictly constant-scale during 360-degree rotation (gentle hover tilt only near front)
+  card.rotation.y = pointerCurrent.x * 0.045 * frontWeight;
+  card.rotation.x = -pointerCurrent.y * 0.035 * frontWeight + tiltCurrent.x;
   card.rotation.z = tiltCurrent.z + Math.sin(t * 0.8) * 0.0035 * motionScale;
 
   uniforms.uParallax.value.set(pointerCurrent.x * (0.45 + 0.55 * frontWeight), pointerCurrent.y);
