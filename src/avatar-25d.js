@@ -31,7 +31,7 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance',
 });
 renderer.setClearColor('#2b2b2e', 1);
-renderer.setPixelRatio(Math.min(devicePixelRatio * 1.5, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio * 1.5, 2.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 mount.appendChild(renderer.domElement);
@@ -141,6 +141,8 @@ const uniforms = {
   uHappy: {value: 0},
   uThinking: {value: 0},
   uRimStrength: {value: 0.14},
+  uTexelSize: {value: new THREE.Vector2(1 / 958, 1 / 2048)},
+  uSharpness: {value: 0.44},
 };
 
 const portraitMat = new THREE.ShaderMaterial({
@@ -177,7 +179,24 @@ const portraitMat = new THREE.ShaderMaterial({
     uniform float uHappy;
     uniform float uThinking;
     uniform float uRimStrength;
+    uniform vec2 uTexelSize;
+    uniform float uSharpness;
     varying vec2 vUv;
+
+    // Real-time Contrast Adaptive Sharpening (AMD FidelityFX CAS) for crisp micro-detail
+    vec4 sampleCAS(sampler2D tex, vec2 uv) {
+      vec2 cUv = clamp(uv, 0.001, 0.999);
+      vec3 c = texture2D(tex, cUv).rgb;
+      vec3 n = texture2D(tex, clamp(cUv + vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
+      vec3 s = texture2D(tex, clamp(cUv - vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
+      vec3 e = texture2D(tex, clamp(cUv + vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
+      vec3 w = texture2D(tex, clamp(cUv - vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
+      vec3 minRGB = min(c, min(min(n, s), min(e, w)));
+      vec3 maxRGB = max(c, max(max(n, s), max(e, w)));
+      vec3 amp = sqrt(clamp(min(minRGB, 1.0 - maxRGB) / max(maxRGB, vec3(0.001)), 0.0, 1.0));
+      vec3 weight = -amp * mix(0.10, 0.20, uSharpness);
+      return vec4(clamp((c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight), 0.0, 1.0), 1.0);
+    }
 
     // 8-step Parallax Occlusion Mapping for crisp, non-smeared 2.5D depth
     vec2 parallaxUv(vec2 uv, vec2 shift) {
@@ -203,17 +222,15 @@ const portraitMat = new THREE.ShaderMaterial({
     vec4 sampleTurntable(vec2 uv) {
       // Smooth 2.5D parallax cross-warp between adjacent 45-degree turntable views
       if (uBlend <= 0.001) {
-        return texture2D(uTexA, clamp(uv, 0.001, 0.999));
+        return sampleCAS(uTexA, uv);
       }
       if (uBlend >= 0.999) {
-        return texture2D(uTexB, clamp(uv, 0.001, 0.999));
+        return sampleCAS(uTexB, uv);
       }
       float d = texture2D(uMaps, clamp(uv, 0.002, 0.998)).r;
       float fg = smoothstep(0.05, 0.55, d);
-      vec2 uvA = clamp(uv + vec2(uShiftA * fg, 0.0), 0.001, 0.999);
-      vec2 uvB = clamp(uv + vec2(uShiftB * fg, 0.0), 0.001, 0.999);
-      vec4 colA = texture2D(uTexA, uvA);
-      vec4 colB = texture2D(uTexB, uvB);
+      vec4 colA = sampleCAS(uTexA, uv + vec2(uShiftA * fg, 0.0));
+      vec4 colB = sampleCAS(uTexB, uv + vec2(uShiftB * fg, 0.0));
       return mix(colA, colB, uBlend);
     }
 
