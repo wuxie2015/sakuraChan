@@ -1,11 +1,11 @@
 export const CHARACTERS = [
   {
     id: 'silk',
-    name: 'Silk',
-    monogram: 'S',
+    name: '祥子',
+    monogram: '祥',
     accent: '#544064',
-    greeting: '你好，我是 Silk。想聊些什么？',
-    placeholder: '和 Silk 说点什么…',
+    greeting: '你好，我是祥子。想聊些什么？',
+    placeholder: '和祥子说点什么…',
     assetDir: '/character/live25d',
     aspect: 479 / 1024,
     faceRect: [144 / 479, 1 - 256 / 1024, 224 / 479, 224 / 1024],

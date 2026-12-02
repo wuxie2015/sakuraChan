@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>祥子 · 实时行为定制原型 (Milestone 1)</title>
+  </head>
+  <body>
+    <div class="lab-shell">
+      <main id="stage" aria-label="实时行为角色舞台">
+        <div class="stage-topbar">
+          <div class="stage-title">
+            <span class="badge">Milestone 1</span>
+            <span>本地大脑 · 快通道微动作 · 行为记忆</span>
+          </div>
+          <div class="stage-links">
+            <a href="./">返回原对话室</a>
+          </div>
+        </div>
+
+        <div id="stage-loading" role="status">正在载入角色舞台…</div>
+
+        <div class="telemetry" aria-label="实时动作参数遥测">
+          <div class="telemetry-row">
+            <span>情绪 <strong id="t-emotion">neutral</strong></span>
+            <span>歪头 <strong id="t-tilt">0°</strong></span>
+            <span>转头 <strong id="t-yaw">0°</strong></span>
+            <span>低/抬头 <strong id="t-pitch">0°</strong></span>
+            <span>脸红 <strong id="t-blush">0%</strong></span>
+            <span>视线 <strong id="t-gaze">直视</strong></span>
+          </div>
+        </div>
+      </main>
+
+      <aside class="panel">
+        <header class="panel-header">
+          <div class="engine-status">
+            <span id="ollama-dot" class="dot offline"></span>
+            <div>
+              <div class="engine-title">
+                <strong id="ollama-label">检测本地 Ollama…</strong>
+                <span id="latency-badge" class="latency" hidden></span>
+              </div>
+              <div class="engine-sub" id="ollama-hint">Ollama 服务 192.168.3.120:11434</div>
+            </div>
+          </div>
+          <div class="engine-controls">
+            <select id="model-select" title="选择 Ollama 模型">
+              <option value="hf.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF:Q4_K_M">
+                Huihui-Qwen3-VL-4B-Instruct (Q4_K_M)
+              </option>
+            </select>
+            <label class="mock-toggle" title="未启动 Ollama 时，先用本地规则模拟体验动作与记忆">
+              <input id="mock-mode" type="checkbox" />
+              <span>模拟模式</span>
+            </label>
+          </div>
+        </header>
+
+        <section class="memory-box" aria-label="Behavior Memory 行为记忆库">
+          <div class="section-head">
+            <h2>Behavior Memory（已学会的行为习惯）</h2>
+            <span id="rule-count" class="count-pill">0 条</span>
+          </div>
+          <ul id="rules-list" class="rules-list"></ul>
+        </section>
+
+        <section class="chat-box" aria-label="实时对话与行为定制">
+          <div id="chat-log" class="chat-log" role="log">
+            <div class="msg assistant">
+              你好，我是祥子。你可以直接用对话教我专属习惯，例如说“<strong>以后我叫你名字你就歪头害羞</strong>”，然后再叫我的名字测试！
+            </div>
+          </div>
+
+          <div class="quick-prompts">
+            <button type="button" data-prompt="以后我叫你名字祥子时，你就要歪头害羞脸红，先撇开视线再偷瞄我">
+              + 教她：叫名字就歪头害羞
+            </button>
+            <button type="button" data-prompt="祥子！今天过得怎么样？">
+              ▶ 测试触发：叫她祥子
+            </button>
+            <button type="button" data-prompt="你现在假装很认真地向左上方看，思考一个难题">
+              ▶ 即时指挥：抬头思考
+            </button>
+          </div>
+
+          <form id="chat-form" class="composer">
+            <button id="mic-btn" type="button" class="mic-btn" title="点击开始中文语音输入">🎤</button>
+            <input
+              id="chat-input"
+              type="text"
+              placeholder="输入对话，或直接教她一个长期行为习惯…"
+              autocomplete="off"
+              required
+            />
+            <button id="send-btn" type="submit">发送</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+    <script type="module" src="/src/behavior-lab.js"></script>
+  </body>
+</html>
