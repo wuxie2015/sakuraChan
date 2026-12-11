@@ -1,788 +1,366 @@
 import * as THREE from 'three';
+import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {VRMLoaderPlugin, VRMUtils} from '@pixiv/three-vrm';
 import {getCharacter} from './characters.js';
+import {createHumanoidRigController, createVrmAdapter} from './humanoid-rig.js';
+import {emptyTex, loadTex} from './stage-utils.js';
 import './behavior-lab.css';
 
+const {lerp} = THREE.MathUtils;
+const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
 const char = getCharacter('silk');
-const stageEl = document.querySelector('#stage');
-const loadingEl = document.querySelector('#stage-loading');
+const stageEl = $('#stage'), loadingEl = $('#stage-loading'), dropOverlay = $('#drop-overlay');
+const modeBadge = $('#mode-badge'), restoreBtn = $('#restore-btn'), camToggleBtn = $('#cam-toggle'), gestureBar = $('#gesture-bar');
+const ollamaDot = $('#ollama-dot'), ollamaLabel = $('#ollama-label'), ollamaHint = $('#ollama-hint'), latencyBadge = $('#latency-badge');
+const modelSelect = $('#model-select'), mockToggle = $('#mock-mode'), rulesList = $('#rules-list'), ruleCount = $('#rule-count');
+const chatLog = $('#chat-log'), chatInput = $('#chat-input'), sendBtn = $('#send-btn'), micBtn = $('#mic-btn');
+const telEls = {emotion: $('#t-emotion'), gesture: $('#t-gesture'), tilt: $('#t-tilt'), yaw: $('#t-yaw'), blush: $('#t-blush'), gaze: $('#t-gaze')};
 
-// Telemetry elements
-const tEmotion = document.querySelector('#t-emotion');
-const tTilt = document.querySelector('#t-tilt');
-const tYaw = document.querySelector('#t-yaw');
-const tPitch = document.querySelector('#t-pitch');
-const tBlush = document.querySelector('#t-blush');
-const tGaze = document.querySelector('#t-gaze');
-
-// Panel elements
-const ollamaDot = document.querySelector('#ollama-dot');
-const ollamaLabel = document.querySelector('#ollama-label');
-const ollamaHint = document.querySelector('#ollama-hint');
-const latencyBadge = document.querySelector('#latency-badge');
-const modelSelect = document.querySelector('#model-select');
-const mockToggle = document.querySelector('#mock-mode');
-const rulesList = document.querySelector('#rules-list');
-const ruleCount = document.querySelector('#rule-count');
-const chatLog = document.querySelector('#chat-log');
-const chatForm = document.querySelector('#chat-form');
-const chatInput = document.querySelector('#chat-input');
-const sendBtn = document.querySelector('#send-btn');
-const micBtn = document.querySelector('#mic-btn');
-
-// ---------- 1. Three.js Stage + Fast-Cue Shader Rig ----------
 const renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio * 1.5, 2.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.setClearColor('#111114', 1);
 stageEl.appendChild(renderer.domElement);
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
-camera.position.set(char.portraitCam.x, char.portraitCam.y, char.portraitCam.z);
-
-const loader = new THREE.TextureLoader();
-const loadTex = (url, srgb = true) =>
-  new Promise(resolve => {
-    loader.load(
-      url,
-      tex => {
-        tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-        tex.minFilter = THREE.LinearMipmapLinearFilter;
-        tex.magFilter = THREE.LinearFilter;
-        resolve(tex);
-      },
-      undefined,
-      () => resolve(null),
-    );
-  });
-
-const emptyTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
-emptyTex.needsUpdate = true;
+// --- Scene A: 2.5D Sakiko ---
+const scene25d = new THREE.Scene();
+const camera25d = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
+camera25d.position.set(char.portraitCam.x, char.portraitCam.y, char.portraitCam.z);
 
 const uniforms = {
-  uBase: {value: emptyTex},
-  uMaps: {value: emptyTex},
-  uBlinkMap: {value: emptyTex},
-  uSpeakMap: {value: emptyTex},
-  uHappyMap: {value: emptyTex},
-  uFaceRect: {value: new THREE.Vector4(...char.faceRect)},
-  uTime: {value: 0},
-  uHeadYaw: {value: 0},
-  uHeadPitch: {value: 0},
-  uHeadTilt: {value: 0},
-  uGaze: {value: new THREE.Vector2(0, 0)},
-  uBlink: {value: 0},
-  uSpeak: {value: 0},
-  uMouthRound: {value: 0},
-  uMouthSpread: {value: 0},
-  uHappy: {value: 0},
-  uBlush: {value: 0},
-  uBounce: {value: 0},
+  uBase: {value: emptyTex}, uMaps: {value: emptyTex}, uBlinkMap: {value: emptyTex}, uHappyMap: {value: emptyTex},
+  uFaceRect: {value: new THREE.Vector4(...char.faceRect)}, uTime: {value: 0},
+  uHeadYaw: {value: 0}, uHeadPitch: {value: 0}, uHeadTilt: {value: 0}, uGaze: {value: new THREE.Vector2()},
+  uBlink: {value: 0}, uSpeak: {value: 0}, uMouthRound: {value: 0}, uMouthSpread: {value: 0}, uHappy: {value: 0}, uBlush: {value: 0}, uBounce: {value: 0},
 };
-
 const avatarMat = new THREE.ShaderMaterial({
-  transparent: true,
-  uniforms,
-  vertexShader: /* glsl */ `
-    uniform float uTime;
-    uniform float uHeadTilt;
-    uniform float uHeadPitch;
-    uniform float uHeadYaw;
-    uniform float uBounce;
-    varying vec2 vUv;
-
+  transparent: true, uniforms,
+  vertexShader: `
+    uniform float uTime, uHeadTilt, uHeadPitch, uHeadYaw, uBounce; varying vec2 vUv;
     void main() {
-      vUv = uv;
-      vec3 pos = position;
-
-      // Smooth organic tilt from chest through head so neck & hair never pinch
-      float upperWeight = smoothstep(0.26, 0.84, uv.y);
-      float headWeight = smoothstep(0.58, 0.82, uv.y);
-      float torsoWeight = smoothstep(0.22, 0.72, uv.y);
-
-      vec2 pivot = vec2(0.02, 0.14);
-      vec2 rel = pos.xy - pivot;
-      float rad = radians(-clamp(uHeadTilt, -16.0, 16.0) * 0.68) * upperWeight;
-      float c = cos(rad);
-      float s = sin(rad);
-      pos.xy = pivot + vec2(rel.x * c - rel.y * s, rel.x * s + rel.y * c);
-
-      // Subtle yaw / pitch perspective shift
-      pos.x += (uHeadYaw / 35.0) * 0.024 * headWeight;
-      pos.y += (uHeadPitch / 20.0) * 0.020 * headWeight;
-
-      // Alive breathing + bounce
-      float breath = sin(uTime * 1.9) * 0.004 * torsoWeight;
-      float hop = abs(sin(uTime * 7.5)) * 0.022 * uBounce * torsoWeight;
-      pos.y += breath + hop;
-
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D uBase;
-    uniform sampler2D uMaps;
-    uniform sampler2D uBlinkMap;
-    uniform sampler2D uSpeakMap;
-    uniform sampler2D uHappyMap;
-    uniform vec4 uFaceRect;
-    uniform float uHeadYaw;
-    uniform float uHeadPitch;
-    uniform vec2 uGaze;
-    uniform float uBlink;
-    uniform float uSpeak;
-    uniform float uMouthRound;
-    uniform float uMouthSpread;
-    uniform float uHappy;
-    uniform float uBlush;
+      vUv = uv; vec3 p = position;
+      vec2 pv = vec2(0.02, 0.14), rel = p.xy - pv;
+      float rad = radians(-clamp(uHeadTilt, -16.0, 16.0) * 0.68) * smoothstep(0.26, 0.84, uv.y), c = cos(rad), s = sin(rad);
+      p.xy = pv + vec2(rel.x * c - rel.y * s, rel.x * s + rel.y * c);
+      float hw = smoothstep(0.58, 0.82, uv.y), tw = smoothstep(0.22, 0.72, uv.y);
+      p.x += (uHeadYaw / 35.0) * 0.024 * hw;
+      p.y += (uHeadPitch / 20.0) * 0.020 * hw + (sin(uTime * 1.9) * 0.004 + abs(sin(uTime * 7.5)) * 0.022 * uBounce) * tw;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D uBase, uMaps, uBlinkMap, uHappyMap;
+    uniform vec4 uFaceRect; uniform vec2 uGaze;
+    uniform float uHeadYaw, uHeadPitch, uBlink, uSpeak, uMouthRound, uMouthSpread, uHappy, uBlush;
     varying vec2 vUv;
-
     void main() {
-      vec2 uv = vUv;
-      vec4 maps = texture2D(uMaps, uv);
-      float depth = maps.r;
-
-      // 2.5D parallax shift from head yaw/pitch
-      vec2 parallax = vec2(-uHeadYaw / 35.0, uHeadPitch / 20.0) * (depth - 0.5) * 0.022;
-      vec2 sampleUv = clamp(uv + parallax, 0.001, 0.999);
-
-      // Precise iris-only gaze shift + jaw-coupled lip-splitting mouth rig
-      vec2 fUv = (sampleUv - uFaceRect.xy) / uFaceRect.zw;
+      vec2 sUv = clamp(vUv + vec2(-uHeadYaw / 35.0, uHeadPitch / 20.0) * (texture2D(uMaps, vUv).r - 0.5) * 0.022, 0.001, 0.999);
+      vec2 fUv = (sUv - uFaceRect.xy) / uFaceRect.zw, bUv = sUv;
       bool inFace = fUv.x > 0.005 && fUv.x < 0.995 && fUv.y > 0.005 && fUv.y < 0.995;
-      vec2 baseUv = sampleUv;
-      float insideMouth = 0.0;
-      float mouthT = 0.0; // -1 at lower inner lip, +1 at upper inner lip
-      float mouthXNorm = 0.0;
-
+      float insideMouth = 0.0, mouthT = 0.0, mouthX = 0.0;
       if (inFace) {
-        vec2 leftIris = vec2(0.428, 0.586);
-        vec2 rightIris = vec2(0.620, 0.586);
-        float lMask = exp(-dot((fUv - leftIris) / vec2(0.044, 0.036), (fUv - leftIris) / vec2(0.044, 0.036)));
-        float rMask = exp(-dot((fUv - rightIris) / vec2(0.044, 0.036), (fUv - rightIris) / vec2(0.044, 0.036)));
-        float eyeMask = clamp(lMask + rMask, 0.0, 1.0) * (1.0 - uBlink);
-        baseUv -= uGaze * vec2(0.0032, 0.0018) * eyeMask;
-
-        // Rigid-mandible jaw-bone mouth rig:
-        // Upper skull (nose, cheeks, upper lip) stays 100% rigid and undeformed.
-        // The lower jaw (lower lip + chin together as a single rigid block) translates downward cleanly.
+        vec2 eL = (fUv - vec2(0.428, 0.586)) / vec2(0.044, 0.036), eR = (fUv - vec2(0.620, 0.586)) / vec2(0.044, 0.036);
+        bUv -= uGaze * vec2(0.0032, 0.0018) * clamp(exp(-dot(eL, eL)) + exp(-dot(eR, eR)), 0.0, 1.0) * (1.0 - uBlink);
         float open = clamp(uSpeak, 0.0, 1.0);
         if (open > 0.008) {
-          vec2 mouthCenter = vec2(0.532, 0.440);
-          float roundFactor = clamp(uMouthRound, 0.0, 1.0);
-          float spreadFactor = clamp(uMouthSpread, 0.0, 1.0);
-
-          // Anatomically restrained jaw drop (matches real human conversational speech without rubber stretching)
-          float halfW = mix(0.047, 0.052, open) * (1.0 - roundFactor * 0.14 + spreadFactor * 0.07);
-          float jawDrop = open * 0.0225 * (1.0 + roundFactor * 0.16 - spreadFactor * 0.22);
-
-          vec2 md = fUv - mouthCenter;
-          float nx = md.x / max(0.001, halfW);
-          mouthXNorm = clamp(nx, -1.0, 1.0);
-
-          // Upper lip stays anchored to the skull; lower lip curves downward with the mandible
+          float rf = clamp(uMouthRound, 0.0, 1.0), sf = clamp(uMouthSpread, 0.0, 1.0);
+          float hw = mix(0.047, 0.052, open) * (1.0 - rf * 0.14 + sf * 0.07), jd = open * 0.0225 * (1.0 + rf * 0.16 - sf * 0.22);
+          vec2 md = fUv - vec2(0.532, 0.440); float nx = md.x / max(0.001, hw); mouthX = clamp(nx, -1.0, 1.0);
           float arch = abs(nx) < 1.0 ? cos(nx * 1.5707963) : 0.0;
-          float yTop = 0.0016 * open * pow(max(0.0, arch), 0.75);
-          float yBot = -jawDrop * pow(max(0.0, arch), mix(0.55, 0.40, roundFactor));
-
-          if (md.y >= yBot && md.y <= yTop && abs(nx) < 1.0) {
-            float edgeTop = smoothstep(0.0, 0.0022, yTop - md.y);
-            float edgeBot = smoothstep(0.0, 0.0022, md.y - yBot);
-            float edgeCorner = smoothstep(1.0, 0.80, abs(nx));
-            insideMouth = edgeTop * edgeBot * edgeCorner * smoothstep(0.01, 0.07, open);
-            mouthT = clamp((md.y - 0.5 * (yTop + yBot)) / max(0.001, 0.5 * (yTop - yBot)), -1.0, 1.0);
+          float yT = 0.0016 * open * pow(max(0.0, arch), 0.75), yB = -jd * pow(max(0.0, arch), mix(0.55, 0.40, rf));
+          if (md.y >= yB && md.y <= yT && abs(nx) < 1.0) {
+            insideMouth = smoothstep(0.0, 0.0022, yT - md.y) * smoothstep(0.0, 0.0022, md.y - yB) * smoothstep(1.0, 0.80, abs(nx)) * smoothstep(0.01, 0.07, open);
+            mouthT = clamp((md.y - 0.5 * (yT + yB)) / max(0.001, 0.5 * (yT - yB)), -1.0, 1.0);
           }
-
-          // Rigid mandible translation block:
-          // Strictly 0 displacement at the exact left/right lip corners (md.y = 0, |nx| >= 1) to prevent corner pinches/dots,
-          // smoothly blending below the lip line into a uniform rigid mandible drop across the entire chin.
           if (md.y < 0.0) {
-            float mandibleWidth = 1.0 - smoothstep(0.055, 0.115, abs(md.x));
-            float chinRigidZone = smoothstep(0.305, 0.348, fUv.y);
-            float belowCornerLine = smoothstep(-0.002, -0.015, md.y);
-            float rigidShift = jawDrop * mandibleWidth * chinRigidZone * belowCornerLine;
-            float lipShift = abs(yBot) * smoothstep(0.32, 0.37, fUv.y);
-            float finalDrop = max(rigidShift, lipShift);
-            baseUv.y += finalDrop * uFaceRect.w;
+            float rs = jd * (1.0 - smoothstep(0.055, 0.115, abs(md.x))) * smoothstep(0.305, 0.348, fUv.y) * smoothstep(-0.002, -0.015, md.y);
+            bUv.y += max(rs, abs(yB) * smoothstep(0.32, 0.37, fUv.y)) * uFaceRect.w;
           }
         }
-        baseUv = clamp(baseUv, 0.001, 0.999);
+        bUv = clamp(bUv, 0.001, 0.999);
       }
-
-      vec4 col = texture2D(uBase, baseUv);
+      vec4 col = texture2D(uBase, bUv);
       if (col.a < 0.02) discard;
-
       if (inFace) {
         if (uHappy > 0.005) {
-          vec4 happy = texture2D(uHappyMap, fUv);
-          float mouthArea = exp(-dot((fUv - vec2(0.532, 0.440)) / vec2(0.12, 0.075), (fUv - vec2(0.532, 0.440)) / vec2(0.12, 0.075)));
-          float happyAlpha = happy.a * uHappy * (1.0 - mouthArea * smoothstep(0.03, 0.22, uSpeak));
-          col.rgb = mix(col.rgb, happy.rgb, happyAlpha);
+          vec4 h = texture2D(uHappyMap, fUv); vec2 ma = (fUv - vec2(0.532, 0.440)) / vec2(0.12, 0.075);
+          col.rgb = mix(col.rgb, h.rgb, h.a * uHappy * (1.0 - exp(-dot(ma, ma)) * smoothstep(0.03, 0.22, uSpeak)));
         }
-
-        // Render linear-space calibrated warm rose oral cavity + clearly legible pink tongue + subtle occluded upper teeth
         if (insideMouth > 0.005) {
-          float depthShade = smoothstep(-0.85, 0.85, mouthT);
-          vec3 cavityCol = mix(vec3(0.115, 0.034, 0.044), vec3(0.048, 0.014, 0.020), depthShade);
-          cavityCol *= mix(0.70, 1.0, smoothstep(1.0, 0.22, abs(mouthXNorm)));
-
-          // Warm sculpted pink tongue clearly visible across both open A and rounded O/U shapes
-          float tongueArch = smoothstep(0.32, -0.50, mouthT) * smoothstep(0.86, 0.12, abs(mouthXNorm));
-          float tongueHighlight = smoothstep(-0.85, -0.05, mouthT) * smoothstep(0.58, 0.0, abs(mouthXNorm));
-          vec3 tongueCol = mix(vec3(0.24, 0.078, 0.098), vec3(0.34, 0.125, 0.150), tongueHighlight);
-          cavityCol = mix(cavityCol, tongueCol, tongueArch * 0.90);
-
-          // Restrained, upper-lip-occluded warm ivory teeth
-          float teethY = smoothstep(0.38, 0.68, mouthT) * (1.0 - smoothstep(0.92, 1.0, mouthT));
-          float teethX = smoothstep(0.64, 0.14, abs(mouthXNorm));
-          float upperLipAO = mix(0.38, 0.90, smoothstep(0.98, 0.46, mouthT));
-          float toothCurve = mix(0.66, 1.0, smoothstep(0.64, 0.0, abs(mouthXNorm)));
-          vec3 teethCol = vec3(0.175, 0.145, 0.138) * upperLipAO * toothCurve;
-          cavityCol = mix(cavityCol, teethCol, teethY * teethX * smoothstep(0.24, 0.54, uSpeak) * 0.78);
-
-          // Soft smooth blend into native lips (no harsh bright inner rim bar)
-          float innerRim = smoothstep(0.0, 0.45, insideMouth);
-          col.rgb = mix(col.rgb, cavityCol, innerRim);
+          vec3 cav = mix(vec3(0.115,0.034,0.044), vec3(0.048,0.014,0.020), smoothstep(-0.85, 0.85, mouthT)) * mix(0.70, 1.0, smoothstep(1.0, 0.22, abs(mouthX)));
+          vec3 tng = mix(vec3(0.24,0.078,0.098), vec3(0.34,0.125,0.150), smoothstep(-0.85, -0.05, mouthT) * smoothstep(0.58, 0.0, abs(mouthX)));
+          cav = mix(cav, tng, smoothstep(0.32, -0.50, mouthT) * smoothstep(0.86, 0.12, abs(mouthX)) * 0.90);
+          float ty = smoothstep(0.38, 0.68, mouthT) * (1.0 - smoothstep(0.92, 1.0, mouthT));
+          vec3 tth = vec3(0.175,0.145,0.138) * mix(0.38, 0.90, smoothstep(0.98, 0.46, mouthT)) * mix(0.66, 1.0, smoothstep(0.64, 0.0, abs(mouthX)));
+          cav = mix(cav, tth, ty * smoothstep(0.64, 0.14, abs(mouthX)) * smoothstep(0.24, 0.54, uSpeak) * 0.78);
+          col.rgb = mix(col.rgb, cav, smoothstep(0.0, 0.45, insideMouth));
         }
-
-        if (uBlink > 0.005) {
-          vec4 blink = texture2D(uBlinkMap, fUv);
-          col.rgb = mix(col.rgb, blink.rgb, blink.a * uBlink);
-        }
-
-        // Procedural cheek blush overlay (confined tightly to warm skin on cheeks)
+        if (uBlink > 0.005) { vec4 bl = texture2D(uBlinkMap, fUv); col.rgb = mix(col.rgb, bl.rgb, bl.a * uBlink); }
         if (uBlush > 0.01) {
-          vec2 leftCheek = (fUv - vec2(0.39, 0.49)) * vec2(1.1, 1.85);
-          vec2 rightCheek = (fUv - vec2(0.61, 0.49)) * vec2(1.1, 1.85);
-          float bL = exp(-dot(leftCheek, leftCheek) * 145.0);
-          float bR = exp(-dot(rightCheek, rightCheek) * 145.0);
-          float skinMask = smoothstep(0.03, 0.11, col.r - col.b) * smoothstep(0.18, 0.36, col.r);
-          float blushMask = clamp((bL + bR) * uBlush * 0.42 * skinMask, 0.0, 0.48);
-          col.rgb = mix(col.rgb, vec3(0.96, 0.45, 0.52), blushMask);
+          vec2 cL = (fUv - vec2(0.39, 0.49)) * vec2(1.1, 1.85), cR = (fUv - vec2(0.61, 0.49)) * vec2(1.1, 1.85);
+          float skin = smoothstep(0.03, 0.11, col.r - col.b) * smoothstep(0.18, 0.36, col.r);
+          col.rgb = mix(col.rgb, vec3(0.96,0.45,0.52), clamp((exp(-dot(cL,cL)*145.0) + exp(-dot(cR,cR)*145.0)) * uBlush * 0.42 * skin, 0.0, 0.48));
         }
       }
-
-      // Soft edge vignette so portrait blends seamlessly into dark studio backdrop
-      float edgeX = smoothstep(0.0, 0.06, uv.x) * smoothstep(1.0, 0.94, uv.x);
-      float edgeY = smoothstep(0.0, 0.04, uv.y) * smoothstep(1.0, 0.96, uv.y);
-      col.a *= edgeX * edgeY;
-
+      col.a *= smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.94, vUv.x) * smoothstep(0.0, 0.04, vUv.y) * smoothstep(1.0, 0.96, vUv.y);
       gl_FragColor = col;
       #include <colorspace_fragment>
-    }
-  `,
+    }`,
 });
+scene25d.add(new THREE.Mesh(new THREE.PlaneGeometry(2.0 * char.aspect, 2.0, 48, 96), avatarMat));
 
-const planeH = 2.0;
-const planeW = planeH * char.aspect;
-const avatarMesh = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH, 48, 96), avatarMat);
-scene.add(avatarMesh);
+// --- Scene B: VRM 3D Stage ---
+const scene3d = new THREE.Scene(); scene3d.fog = new THREE.Fog('#17171c', 5.5, 13);
+const camera3d = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
+const controls = new OrbitControls(camera3d, renderer.domElement);
+Object.assign(controls, {enableDamping: true, dampingFactor: 0.08, minDistance: 0.75, maxDistance: 5.0, maxPolarAngle: Math.PI * 0.56, enabled: false});
+scene3d.add(new THREE.HemisphereLight(0xeee8ff, 0x2a2736, 1.15));
+const addDir = (c, i, x, y, z) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); scene3d.add(l); };
+addDir(0xfff4eb, 1.35, 1.6, 2.8, 2.4); addDir(0xa9c4ff, 0.85, -2.2, 2.2, -1.8);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), new THREE.MeshStandardMaterial({color: 0x1e1e26, roughness: 0.9, metalness: 0.05}));
+floor.rotation.x = -Math.PI / 2; scene3d.add(floor);
+const vrmGroup = new THREE.Group(); scene3d.add(vrmGroup);
+const rig = createHumanoidRigController();
 
-// ---------- 2. Fast-Cue Behavior Rig State ----------
-const targetRig = {
-  emotion: 'neutral',
-  headYaw: 0,
-  headPitch: 0,
-  headTilt: 0,
-  gazeX: 0,
-  gazeY: 0,
-  blush: 0,
-  bodyLean: 0,
-  bounce: 0,
-  happy: 0,
+let stageMode = '25d', camMode3d = 'upper';
+function setStageMode(mode) {
+  stageMode = mode; const v = mode === 'vrm';
+  controls.enabled = v; restoreBtn.hidden = camToggleBtn.hidden = gestureBar.hidden = !v;
+  modeBadge.textContent = v ? 'VRM 3D 骨骼' : '高颜值原建模';
+  renderer.setClearColor(v ? '#17171c' : '#111114', 1);
+  renderer.toneMapping = v ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+}
+function applyCam3d(mode) {
+  camMode3d = mode; const full = mode === 'full';
+  camera3d.position.set(0, full ? 1.05 : 1.32, full ? 3.35 : 2.28);
+  controls.target.set(0, full ? 0.92 : 1.22, 0);
+  camToggleBtn.textContent = full ? '切换半身' : '切换全身';
+  controls.update();
+}
+camToggleBtn.onclick = () => applyCam3d(camMode3d === 'upper' ? 'full' : 'upper');
+restoreBtn.onclick = () => setStageMode('25d');
+renderer.domElement.ondblclick = () => { if (stageMode === 'vrm') applyCam3d(camMode3d); };
+
+async function loadVrm(file) {
+  if (!file) return;
+  loadingEl.hidden = false; loadingEl.textContent = `正在载入 VRM 角色「${file.name}」…`;
+  const url = URL.createObjectURL(file);
+  try {
+    const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p));
+    const gltf = await loader.loadAsync(url), vrm = gltf.userData.vrm;
+    if (!vrm) throw new Error('文件不是有效的 VRM 3D 模型');
+    VRMUtils.removeUnnecessaryVertices(gltf.scene); VRMUtils.removeUnnecessaryJoints(gltf.scene); VRMUtils.rotateVRM0(vrm);
+    vrmGroup.clear(); vrm.scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(vrm.scene), size = new THREE.Vector3(), center = new THREE.Vector3();
+    box.getSize(size); box.getCenter(center);
+    if (size.y > 0.001) { const s = 1.62 / size.y; vrm.scene.scale.setScalar(s); vrm.scene.position.set(-center.x * s, -box.min.y * s, -center.z * s); }
+    vrmGroup.add(vrm.scene); rig.setAdapter(createVrmAdapter(vrm));
+    setStageMode('vrm'); applyCam3d('upper');
+    appendMsg('system', `已切换为 VRM 3D 骨骼角色「${file.name}」，全身主动关节与手部动作已启用！`);
+  } catch (err) { appendMsg('system', `VRM 加载失败：${err?.message || err}`); }
+  finally { loadingEl.hidden = true; URL.revokeObjectURL(url); }
+}
+
+$('#vrm-file').onchange = e => { loadVrm(e.target.files?.[0]); e.target.value = ''; };
+stageEl.ondragover = e => { e.preventDefault(); dropOverlay.hidden = false; };
+stageEl.ondragleave = e => { if (!stageEl.contains(e.relatedTarget)) dropOverlay.hidden = true; };
+stageEl.ondrop = e => {
+  e.preventDefault(); dropOverlay.hidden = true;
+  const f = e.dataTransfer?.files?.[0];
+  if (f?.name.toLowerCase().endsWith('.vrm')) loadVrm(f);
+  else if (f) appendMsg('system', '请拖入 .vrm 格式的标准 3D 角色模型文件。');
 };
 
-const currentRig = {...targetRig};
-let cueResetTimer = null;
-let gazeReturnTimer = null;
-let pointerX = 0;
-let pointerY = 0;
-let speaking = false;
-let speechTimeline = [];
-let speechStartMs = 0;
-let blinkTimer = -1;
-let nextBlink = 2.5;
+// --- Fast-Cue & Co-Articulated Speech Timeline ---
+let cueResetTimer, gazeReturnTimer, speechEndTimer, speaking = false, speechTimeline = [], speechStartMs = 0;
 
-function buildSpeechTimeline(text, rate = 1.0) {
-  const chars = Array.from(String(text || ''));
-  const speed = Math.max(0.7, Math.min(1.4, Number(rate) || 1.0));
-  const timeline = [];
-  let cursor = 0;
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    if (/[\s]/.test(ch)) {
-      cursor += 55 / speed;
-      continue;
+function buildSpeechTimeline(text, rate = 1) {
+  const chars = [...String(text || '')], sp = Math.max(0.7, Math.min(1.4, Number(rate) || 1)), out = [];
+  let cur = 0;
+  chars.forEach((ch, i) => {
+    if (/\s/.test(ch)) { cur += 55 / sp; return; }
+    if (/[，,、；;：:。！？!?…～~]/.test(ch)) {
+      const d = (/[。！？!?…～~]/.test(ch) ? 300 : 210) / sp;
+      out.push({start: cur, end: cur + d, peak: 0, floor: 0, round: 0, spread: 0, vowel: null}); cur += d; return;
     }
-    if (/[，,、；;：:]/.test(ch)) {
-      timeline.push({start: cursor, end: cursor + 210 / speed, peak: 0, floor: 0, round: 0, spread: 0});
-      cursor += 210 / speed;
-      continue;
-    }
-    if (/[。！？!?…～~]/.test(ch)) {
-      timeline.push({start: cursor, end: cursor + 300 / speed, peak: 0, floor: 0, round: 0, spread: 0});
-      cursor += 300 / speed;
-      continue;
-    }
-    // Co-articulated syllable with clear rounded (O/U) vs spread (E/I) vs open (A) peaks
-    const dur = (180 + ((i * 29) % 45)) / speed;
-    const isRound = /[哦噢喔呜好不我做多说走过都柔咯么梦步去对听]/.test(ch);
-    const isSpread = /[一你衣意希嘻呀开爱来在太嘿诶天呢的起气是]/.test(ch);
-    const isWide = /[啊哈大吧啦怕那家话散真]/.test(ch);
-    const peak = isWide ? 0.90 : isRound ? 0.72 : isSpread ? 0.58 : 0.62 + (((i * 23) % 24) / 100);
-    const nextIsPunct = i + 1 >= chars.length || /[，,、；;：:。！？!?…～~]/.test(chars[i + 1]);
-    timeline.push({
-      start: cursor,
-      end: cursor + dur,
-      peak,
-      floor: nextIsPunct ? 0.04 : 0.24,
-      round: isRound ? 0.95 : 0.05,
-      spread: isSpread ? 0.90 : isWide ? 0.20 : 0.10,
+    const dur = (175 + ((i * 29) % 45)) / sp;
+    const isRound = /[哦噢喔呜好不我做多说走过都柔咯么梦步去对听]/.test(ch), isSpread = /[一你衣意希嘻呀开爱来在太嘿诶天呢的起气是]/.test(ch), isWide = /[啊哈大吧啦怕那家话散真]/.test(ch);
+    out.push({
+      start: cur, end: cur + dur, floor: i + 1 >= chars.length || /[，,、；;：:。！？!?…～~]/.test(chars[i + 1]) ? 0.04 : 0.22,
+      peak: isWide ? 0.9 : isRound ? 0.72 : isSpread ? 0.58 : 0.62 + ((i * 23) % 24) / 100,
+      round: isRound ? 0.92 : 0.05, spread: isSpread ? 0.88 : isWide ? 0.2 : 0.1,
+      vowel: isWide ? 'aa' : isRound ? (/[呜不步去]/.test(ch) ? 'uu' : 'oh') : isSpread ? 'ih' : 'ee',
     });
-    cursor += dur;
-  }
-  return timeline;
+    cur += dur;
+  });
+  return out;
 }
 
 function sampleSpeechPose(nowMs) {
-  if (!speaking || !speechTimeline.length) return {open: 0, round: 0, spread: 0};
-  const elapsed = nowMs - speechStartMs;
-  const last = speechTimeline[speechTimeline.length - 1];
-  if (elapsed < 0 || elapsed > last.end + 100) return {open: 0, round: 0, spread: 0};
-
-  for (const seg of speechTimeline) {
-    if (elapsed >= seg.start && elapsed <= seg.end) {
-      if (seg.peak <= 0.01) return {open: 0, round: 0, spread: 0};
-      const u = (elapsed - seg.start) / Math.max(1, seg.end - seg.start);
-      // Smooth raised cosine co-articulation curve (stays fluid between syllables)
-      const wave = 0.5 - 0.5 * Math.cos(u * Math.PI * 2.0);
-      const open = seg.floor + (seg.peak - seg.floor) * wave;
-      return {open, round: seg.round, spread: seg.spread};
-    }
-  }
-  return {open: 0, round: 0, spread: 0};
+  const z = {aa: 0, ih: 0, uu: 0, ee: 0, oh: 0}, empty = {open: 0, round: 0, spread: 0, visemes: z};
+  if (!speaking || !speechTimeline.length) return empty;
+  const el = nowMs - speechStartMs, seg = speechTimeline.find(s => el >= s.start && el <= s.end);
+  if (!seg || seg.peak <= 0.01) return empty;
+  const open = seg.floor + (seg.peak - seg.floor) * (0.5 - 0.5 * Math.cos(((el - seg.start) / Math.max(1, seg.end - seg.start)) * Math.PI * 2));
+  return {open, round: seg.round, spread: seg.spread, visemes: seg.vowel ? {...z, [seg.vowel]: open} : z};
 }
 
-function applyFastCues(emotion, cues) {
-  clearTimeout(cueResetTimer);
-  clearTimeout(gazeReturnTimer);
-
-  targetRig.emotion = emotion || 'neutral';
-  targetRig.headYaw = cues.head_yaw ?? 0;
-  targetRig.headPitch = cues.head_pitch ?? 0;
-  targetRig.headTilt = cues.head_tilt ?? 0;
-  targetRig.gazeX = cues.gaze_x ?? 0;
-  targetRig.gazeY = cues.gaze_y ?? 0;
-  targetRig.blush = cues.blush ?? 0;
-  targetRig.bodyLean = cues.body_lean ?? 0;
-  targetRig.bounce = cues.bounce ?? 0;
-  targetRig.happy = emotion === 'happy' ? 0.9 : emotion === 'tender' || emotion === 'shy' ? 0.45 : 0;
-
-  if (cues.gaze_return_ms > 0) {
-    gazeReturnTimer = setTimeout(() => {
-      targetRig.gazeX = 0;
-      targetRig.gazeY = 0;
-      targetRig.headYaw *= 0.35;
-    }, cues.gaze_return_ms);
-  }
-
-  cueResetTimer = setTimeout(() => {
-    targetRig.headYaw = 0;
-    targetRig.headPitch = 0;
-    targetRig.headTilt = 0;
-    targetRig.gazeX = 0;
-    targetRig.gazeY = 0;
-    targetRig.bodyLean = 0;
-    targetRig.bounce = 0;
-    targetRig.blush *= 0.25;
-    targetRig.happy *= 0.3;
-    targetRig.emotion = 'neutral';
-  }, Math.max(1500, cues.duration_ms || 2400));
+const highlightGesture = g => $$('.gesture-bar button[data-gesture]').forEach(b => b.classList.toggle('active', b.dataset.gesture === g));
+function applyFastCues(emotion, cues = {}) {
+  clearTimeout(cueResetTimer); clearTimeout(gazeReturnTimer);
+  rig.applyCues(emotion, cues);
+  highlightGesture(cues.gesture || 'idle');
+  if (cues.gaze_return_ms > 0) gazeReturnTimer = setTimeout(() => rig.resetGaze(), cues.gaze_return_ms);
+  cueResetTimer = setTimeout(() => { rig.relaxToIdle(); highlightGesture('idle'); }, Math.max(2000, cues.duration_ms || 3000));
 }
 
-stageEl.addEventListener('pointermove', e => {
-  const rect = stageEl.getBoundingClientRect();
-  pointerX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  pointerY = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-});
+const GESTURE_PRESETS = {
+  wave: ['happy', {gesture: 'wave', head_tilt: 8, body_lean: 0.12, bounce: 0.2, duration_ms: 4200}],
+  shy_fidget: ['shy', {gesture: 'shy_fidget', head_tilt: 14, head_yaw: -10, gaze_x: -0.7, gaze_return_ms: 1200, blush: 0.85, duration_ms: 4200}],
+  think_chin: ['thinking', {gesture: 'think_chin', head_tilt: -8, head_pitch: 7, gaze_x: 0.45, duration_ms: 4200}],
+  hands_on_hips: ['annoyed', {gesture: 'hands_on_hips', head_yaw: 14, head_pitch: 5, duration_ms: 4200}],
+  cover_mouth: ['surprised', {gesture: 'cover_mouth', head_tilt: -6, duration_ms: 4200}],
+  shrug: ['neutral', {gesture: 'shrug', head_tilt: 10, duration_ms: 4200}],
+  idle: ['neutral', {gesture: 'idle', duration_ms: 2000}],
+};
+$$('.gesture-bar button[data-gesture]').forEach(b => b.onclick = () => applyFastCues(...(GESTURE_PRESETS[b.dataset.gesture] || GESTURE_PRESETS.idle)));
+
+stageEl.onpointermove = e => {
+  const r = stageEl.getBoundingClientRect();
+  rig.setPointer(((e.clientX - r.left) / r.width) * 2 - 1, -(((e.clientY - r.top) / r.height) * 2 - 1));
+};
 
 function resize() {
-  const w = stageEl.clientWidth || 640;
-  const h = stageEl.clientHeight || 480;
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  const w = stageEl.clientWidth || 640, h = stageEl.clientHeight || 480;
+  camera25d.aspect = camera3d.aspect = w / h;
+  camera25d.updateProjectionMatrix(); camera3d.updateProjectionMatrix();
   renderer.setSize(w, h, false);
 }
-window.addEventListener('resize', resize);
-resize();
+window.addEventListener('resize', resize); resize();
 
 let lastTs = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastTs) / 1000);
+  const dt = Math.min(0.05, (now - lastTs) / 1000), t = now / 1000;
   lastTs = now;
-  const t = now / 1000;
+  const pose = sampleSpeechPose(now), isVrm = stageMode === 'vrm';
+  rig.setSpeechState(speaking, pose.visemes);
+  rig.update(dt, t, isVrm);
+
+  const tel = rig.getTelemetry();
+  telEls.emotion.textContent = tel.emotion; telEls.gesture.textContent = tel.gesture;
+  telEls.tilt.textContent = `${tel.headTilt}°`; telEls.yaw.textContent = `${tel.headYaw}°`;
+  telEls.blush.textContent = `${tel.blush}%`; telEls.gaze.textContent = tel.gazeLabel;
+
+  if (isVrm) { controls.update(); renderer.render(scene3d, camera3d); return; }
+  const st = rig.getState(), lr = 1 - Math.exp(-dt * 12);
   uniforms.uTime.value = t;
-
-  const rate = 1 - Math.exp(-dt * 6.5);
-  currentRig.headYaw = THREE.MathUtils.lerp(currentRig.headYaw, targetRig.headYaw + pointerX * 4.5, rate);
-  currentRig.headPitch = THREE.MathUtils.lerp(currentRig.headPitch, targetRig.headPitch + pointerY * 3.0, rate);
-  currentRig.headTilt = THREE.MathUtils.lerp(currentRig.headTilt, targetRig.headTilt, rate);
-  currentRig.gazeX = THREE.MathUtils.lerp(currentRig.gazeX, targetRig.gazeX + pointerX * 0.15, rate);
-  currentRig.gazeY = THREE.MathUtils.lerp(currentRig.gazeY, targetRig.gazeY + pointerY * 0.12, rate);
-  currentRig.blush = THREE.MathUtils.lerp(currentRig.blush, targetRig.blush, 1 - Math.exp(-dt * 3.5));
-  currentRig.bodyLean = THREE.MathUtils.lerp(currentRig.bodyLean, targetRig.bodyLean, rate);
-  currentRig.bounce = THREE.MathUtils.lerp(currentRig.bounce, targetRig.bounce, rate);
-  currentRig.happy = THREE.MathUtils.lerp(currentRig.happy, targetRig.happy, 1 - Math.exp(-dt * 5.0));
-
-  // Blink cycle
-  let blinkVal = 0;
-  if (blinkTimer < 0) {
-    nextBlink -= dt;
-    if (nextBlink <= 0) {
-      blinkTimer = 0;
-      nextBlink = 2.6 + Math.random() * 3.2;
-    }
-  } else {
-    blinkTimer += dt;
-    const dur = 0.22;
-    if (blinkTimer >= dur) blinkTimer = -1;
-    else {
-      const u = blinkTimer / dur;
-      blinkVal = u < 0.45 ? Math.sin((u / 0.45) * Math.PI * 0.5) : Math.cos(((u - 0.45) / 0.55) * Math.PI * 0.5);
-    }
-  }
-
-  // Syllable-synced co-articulated lip-sync
-  const pose = sampleSpeechPose(now);
-  const lipRate = 1 - Math.exp(-dt * 16);
-  uniforms.uSpeak.value = THREE.MathUtils.lerp(uniforms.uSpeak.value, pose.open, lipRate);
-  uniforms.uMouthRound.value = THREE.MathUtils.lerp(uniforms.uMouthRound.value, pose.round, 1 - Math.exp(-dt * 12));
-  uniforms.uMouthSpread.value = THREE.MathUtils.lerp(uniforms.uMouthSpread.value, pose.spread, 1 - Math.exp(-dt * 12));
-
-  uniforms.uHeadYaw.value = currentRig.headYaw;
-  uniforms.uHeadPitch.value = currentRig.headPitch;
-  uniforms.uHeadTilt.value = currentRig.headTilt;
-  uniforms.uGaze.value.set(currentRig.gazeX, currentRig.gazeY);
-  uniforms.uBlink.value = blinkVal;
-  uniforms.uHappy.value = currentRig.happy;
-  uniforms.uBlush.value = currentRig.blush;
-  uniforms.uBounce.value = currentRig.bounce;
-
-  // Body lean via subtle camera zoom
-  const targetZ = char.portraitCam.z - currentRig.bodyLean * 0.16;
-  camera.position.z = THREE.MathUtils.lerp(camera.position.z, targetZ, rate);
-  camera.lookAt(char.portraitCam.x, char.portraitCam.y, 0);
-
-  // Update telemetry UI
-  tEmotion.textContent = targetRig.emotion;
-  tTilt.textContent = `${Math.round(currentRig.headTilt)}°`;
-  tYaw.textContent = `${Math.round(currentRig.headYaw)}°`;
-  tPitch.textContent = `${Math.round(currentRig.headPitch)}°`;
-  tBlush.textContent = `${Math.round(currentRig.blush * 100)}%`;
-  tGaze.textContent = Math.abs(currentRig.gazeX) > 0.35 ? (currentRig.gazeX < 0 ? '向左撇开' : '向右撇开') : '直视用户';
-
-  renderer.render(scene, camera);
+  uniforms.uSpeak.value = lerp(uniforms.uSpeak.value, pose.open, 1 - Math.exp(-dt * 16));
+  uniforms.uMouthRound.value = lerp(uniforms.uMouthRound.value, pose.round, lr);
+  uniforms.uMouthSpread.value = lerp(uniforms.uMouthSpread.value, pose.spread, lr);
+  uniforms.uHeadYaw.value = st.headYaw; uniforms.uHeadPitch.value = st.headPitch; uniforms.uHeadTilt.value = st.headTilt;
+  uniforms.uGaze.value.set(st.gazeX, st.gazeY);
+  uniforms.uBlink.value = st.blink; uniforms.uHappy.value = st.happy; uniforms.uBlush.value = st.blush; uniforms.uBounce.value = st.bounce;
+  camera25d.position.z = lerp(camera25d.position.z, char.portraitCam.z - st.bodyLean * 0.16, 1 - Math.exp(-dt * 6.5));
+  camera25d.lookAt(char.portraitCam.x, char.portraitCam.y, 0);
+  renderer.render(scene25d, camera25d);
 }
 
-// Load character textures
-Promise.all([
-  loadTex(`${char.assetDir}/base.png`, true),
-  loadTex(`${char.assetDir}/maps.png`, false),
-  loadTex(`${char.assetDir}/blink.png`, true),
-  loadTex(`${char.assetDir}/speak.png`, true),
-  loadTex(`${char.assetDir}/happy.png`, true),
-]).then(([base, maps, blink, speak, happy]) => {
-  if (base) uniforms.uBase.value = base;
-  if (maps) uniforms.uMaps.value = maps;
-  if (blink) uniforms.uBlinkMap.value = blink;
-  if (speak) uniforms.uSpeakMap.value = speak;
-  if (happy) uniforms.uHappyMap.value = happy;
-  loadingEl.hidden = true;
-  requestAnimationFrame(animate);
-});
+Promise.all(['base.png', 'maps.png', 'blink.png', 'happy.png'].map((f, i) => loadTex(`${char.assetDir}/${f}`, i !== 1)))
+  .then(([base, maps, blink, happy]) => {
+    if (base) uniforms.uBase.value = base; if (maps) uniforms.uMaps.value = maps;
+    if (blink) uniforms.uBlinkMap.value = blink; if (happy) uniforms.uHappyMap.value = happy;
+    setStageMode('25d'); loadingEl.hidden = true; requestAnimationFrame(animate);
+  });
 
-let speechFallbackTimer = null;
-let speechEndTimer = null;
-
-// ---------- 3. Local Voice Output (Web Speech API + Barge-in) ----------
-function stopSpeech() {
-  speaking = false;
-  speechTimeline = [];
-  clearTimeout(speechFallbackTimer);
-  clearTimeout(speechEndTimer);
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-}
-
-function speakText(text, voiceCfg = {}) {
-  stopSpeech();
-  if (!text) return;
-  const rate = voiceCfg.rate || 1.0;
+// --- Local Voice Output & Behavior Chat ---
+function stopSpeech() { speaking = false; speechTimeline = []; clearTimeout(speechEndTimer); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+function speakText(text, cfg = {}) {
+  stopSpeech(); if (!text) return;
+  const rate = cfg.rate || 1;
   speechTimeline = buildSpeechTimeline(text, rate);
-  const totalMs = speechTimeline.length ? speechTimeline[speechTimeline.length - 1].end + 180 : 1400;
-
-  const beginLipSync = () => {
-    clearTimeout(speechFallbackTimer);
-    clearTimeout(speechEndTimer);
-    speaking = true;
-    speechStartMs = performance.now();
-    speechEndTimer = setTimeout(() => {
-      speaking = false;
-    }, totalMs + 350);
-  };
-
-  if (!('speechSynthesis' in window)) {
-    beginLipSync();
-    return;
-  }
-
-  let speechActuallyStartedAt = 0;
-
-  // Fallback: if browser speechSynthesis never fires onstart (e.g. muted/headless), still drive lip-sync
-  speechFallbackTimer = setTimeout(() => {
-    if (!speaking) beginLipSync();
-  }, 160);
-
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = 'zh-CN';
-  utter.rate = rate;
-  utter.pitch = voiceCfg.pitch || 1.08;
-  const voices = window.speechSynthesis.getVoices();
-  const zhVoice = voices.find(v => /zh|cmn/i.test(v.lang) && /Tingting|Meijia|Xiaoxiao|Female|女/i.test(v.name))
-    || voices.find(v => /zh|cmn/i.test(v.lang));
-  if (zhVoice) utter.voice = zhVoice;
-  utter.onstart = () => {
-    speechActuallyStartedAt = performance.now();
-    beginLipSync();
-  };
-  utter.onend = () => {
-    // Ignore instant silent onend (when no audio voice is available); let timeline finish naturally
-    const spokenMs = speechActuallyStartedAt ? performance.now() - speechActuallyStartedAt : 0;
-    if (spokenMs >= Math.min(450, totalMs * 0.35)) {
-      clearTimeout(speechFallbackTimer);
-      clearTimeout(speechEndTimer);
-      speaking = false;
-    } else if (!speaking) {
-      beginLipSync();
-    }
-  };
-  utter.onerror = () => {
-    if (!speaking) beginLipSync();
-  };
-  window.speechSynthesis.speak(utter);
+  const totalMs = speechTimeline.length ? speechTimeline.at(-1).end + 180 : 1400;
+  const begin = () => { clearTimeout(speechEndTimer); speaking = true; speechStartMs = performance.now(); speechEndTimer = setTimeout(() => { speaking = false; }, totalMs + 350); };
+  begin();
+  if (!('speechSynthesis' in window)) return;
+  let startedAt = 0; const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-CN'; u.rate = rate; u.pitch = cfg.pitch || 1.08;
+  const vs = window.speechSynthesis.getVoices();
+  u.voice = vs.find(v => /zh|cmn/i.test(v.lang) && /Tingting|Meijia|Xiaoxiao|Female|女/i.test(v.name)) || vs.find(v => /zh|cmn/i.test(v.lang)) || null;
+  u.onstart = () => { startedAt = performance.now(); begin(); };
+  u.onend = () => { if (startedAt && performance.now() - startedAt >= Math.min(450, totalMs * 0.35)) { clearTimeout(speechEndTimer); speaking = false; } else if (!speaking) begin(); };
+  u.onerror = () => { if (!speaking) begin(); };
+  window.speechSynthesis.speak(u);
 }
 
-// ---------- 4. Behavior Memory UI & Chat Loop ----------
-let history = [];
-let triggeredSet = new Set();
+let history = [], triggeredSet = new Set();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const shortModel = n => (String(n || '').split('/').pop() || String(n || '')).replace(/-abliterated-GGUF/i, '');
 
 function renderRules(rules) {
   ruleCount.textContent = `${rules.length} 条`;
-  rulesList.innerHTML = '';
-  if (!rules.length) {
-    rulesList.innerHTML = '<li class="rule-item"><span class="rule-behavior">还没有定制习惯，试着在对话里教她吧！</span></li>';
-    return;
-  }
+  rulesList.innerHTML = rules.length ? '' : '<li class="rule-item"><span class="rule-behavior">还没有定制习惯，试着在对话里教她吧！</span></li>';
   for (const r of rules) {
     const li = document.createElement('li');
     li.className = `rule-item${triggeredSet.has(r.id) ? ' triggered' : ''}`;
-    li.innerHTML = `
-      <div>
-        <div class="rule-trigger">${escapeHtml(r.trigger)}</div>
-        <div class="rule-behavior">${escapeHtml(r.behavior)}</div>
-      </div>
-      <button class="rule-del" type="button" title="删除这条行为习惯">×</button>
-    `;
-    li.querySelector('.rule-del').addEventListener('click', async () => {
-      const res = await fetch(`/api/behavior/rules/${encodeURIComponent(r.id)}`, {method: 'DELETE'});
-      const data = await res.json();
-      if (data.rules) renderRules(data.rules);
-    });
+    li.innerHTML = `<div><div class="rule-trigger">${esc(r.trigger)}</div><div class="rule-behavior">${esc(r.behavior)}</div></div><button class="rule-del" type="button" title="删除这条行为习惯">×</button>`;
+    li.querySelector('.rule-del').onclick = async () => { const d = await (await fetch(`/api/behavior/rules/${encodeURIComponent(r.id)}`, {method: 'DELETE'})).json(); if (d.rules) renderRules(d.rules); };
     rulesList.appendChild(li);
   }
 }
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-}
-
-function appendMsg(role, text, metaItems = []) {
-  const div = document.createElement('div');
-  div.className = `msg ${role}`;
-  div.textContent = text;
-  if (metaItems.length) {
-    const m = document.createElement('div');
-    m.className = 'msg-meta';
-    for (const item of metaItems) {
-      const span = document.createElement('span');
-      span.className = 'meta-chip';
-      span.textContent = item;
-      m.appendChild(span);
-    }
+function appendMsg(role, text, meta = []) {
+  const div = document.createElement('div'); div.className = `msg ${role}`; div.textContent = text;
+  if (meta.length) {
+    const m = document.createElement('div'); m.className = 'msg-meta';
+    meta.forEach(t => { const s = document.createElement('span'); s.className = 'meta-chip'; s.textContent = t; m.appendChild(s); });
     div.appendChild(m);
   }
-  chatLog.appendChild(div);
-  chatLog.scrollTop = chatLog.scrollHeight;
-}
-
-function shortModelName(name) {
-  const s = String(name || '');
-  const last = s.split('/').pop() || s;
-  return last.replace(/-abliterated-GGUF/i, '');
+  chatLog.appendChild(div); chatLog.scrollTop = chatLog.scrollHeight; return div;
 }
 
 async function refreshStatus() {
   try {
-    const res = await fetch('/api/behavior/status');
-    const data = await res.json();
-    if (data.online) {
-      ollamaDot.className = 'dot online';
-      ollamaLabel.textContent = data.models.length
-        ? `Ollama 已就绪（${data.models.length} 个模型）`
-        : 'Ollama 已启动（待下载模型）';
-      ollamaHint.textContent = data.models.length
-        ? `后端: ${data.ollamaUrl}`
-        : '请运行: ollama pull qwen2.5:3b';
-      if (data.models.length) {
-        modelSelect.innerHTML = data.models
-          .map(m => `<option value="${escapeHtml(m)}"${m === data.recommendedModel ? ' selected' : ''}>${escapeHtml(shortModelName(m))}</option>`)
-          .join('');
-        mockToggle.checked = false;
-      } else {
-        mockToggle.checked = true;
-      }
-    } else {
-      ollamaDot.className = 'dot offline';
-      ollamaLabel.textContent = 'Ollama 未启动（已自动启用模拟模式）';
-      ollamaHint.textContent = '终端运行 ollama serve && ollama pull qwen2.5:3b 后刷新';
-      mockToggle.checked = true;
-    }
-  } catch {
-    ollamaLabel.textContent = '状态检测失败';
-  }
-}
-
-async function loadRules() {
-  const res = await fetch('/api/behavior/rules');
-  const data = await res.json();
-  if (data.rules) renderRules(data.rules);
+    const d = await (await fetch('/api/behavior/status')).json();
+    ollamaDot.className = `dot ${d.online ? 'online' : 'offline'}`;
+    ollamaLabel.textContent = d.online ? (d.models.length ? `Ollama 已就绪（${d.models.length} 个模型）` : 'Ollama 已启动（待下载模型）') : 'Ollama 未启动（已自动启用模拟模式）';
+    ollamaHint.textContent = d.online ? (d.models.length ? `后端: ${d.ollamaUrl}` : '请运行: ollama pull qwen2.5:3b') : '终端运行 ollama serve 或检查 192.168.3.120:11434';
+    if (d.online && d.models.length) modelSelect.innerHTML = d.models.map(m => `<option value="${esc(m)}"${m === d.recommendedModel ? ' selected' : ''}>${esc(shortModel(m))}</option>`).join('');
+    mockToggle.checked = !d.online || !d.models.length;
+  } catch { ollamaLabel.textContent = '状态检测失败'; }
 }
 
 async function sendMessage(text) {
-  const clean = text.trim();
-  if (!clean) return;
-  stopSpeech(); // Barge-in: interrupt ongoing speech immediately
-  appendMsg('user', clean);
-  chatInput.value = '';
-  sendBtn.disabled = true;
-
-  // Immediate "listening / thinking" fast cue while waiting for LLM
-  applyFastCues('thinking', {
-    head_tilt: -5,
-    head_pitch: 4,
-    gaze_x: 0.2,
-    gaze_y: 0.15,
-    body_lean: 0.08,
-    duration_ms: 15000,
-  });
-  const pendingEl = document.createElement('div');
-  pendingEl.className = 'msg system';
-  pendingEl.textContent = `${char.name} 正在思考并实时生成行为…`;
-  chatLog.appendChild(pendingEl);
-  chatLog.scrollTop = chatLog.scrollHeight;
-
+  const clean = text.trim(); if (!clean) return;
+  stopSpeech(); appendMsg('user', clean); chatInput.value = ''; sendBtn.disabled = true;
+  applyFastCues('thinking', {gesture: 'think_chin', head_tilt: -5, head_pitch: 4, gaze_x: 0.25, duration_ms: 15000});
+  const pendingEl = appendMsg('system', `${char.name} 正在思考并实时生成动作…`);
   try {
-    const res = await fetch('/api/behavior/chat', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        message: clean,
-        history,
-        characterName: char.name,
-        model: modelSelect.value,
-        useMock: mockToggle.checked,
-      }),
-    });
-    pendingEl.remove();
-    const data = await res.json();
-    if (!res.ok) {
-      appendMsg('system', data.error || '请求失败');
-      return;
-    }
-
-    history.push({role: 'user', content: clean}, {role: 'assistant', content: data.reply});
-    if (history.length > 12) history = history.slice(-12);
-
-    triggeredSet = new Set(data.triggered_rule_ids || []);
-    if (data.rules) renderRules(data.rules);
-
-    if (data.rule_ops?.length) {
-      appendMsg('system', `已更新行为记忆：${data.rule_ops.map(o => `${o.op === 'delete' ? '删除' : '记住'}「${o.trigger || o.id}」`).join('、')}`);
-    }
-
-    const engineShort = data.engine?.startsWith('ollama:')
-      ? shortModelName(data.engine.slice('ollama:'.length))
-      : data.engine;
-    const metaParts = [`情绪:${data.emotion}`, `${engineShort}`, `${data.latency_ms}ms`];
-    if (triggeredSet.size) metaParts.push(`命中:${[...triggeredSet].join(',')}`);
-    appendMsg('assistant', data.reply, metaParts);
-
-    latencyBadge.hidden = false;
-    latencyBadge.textContent = `${data.latency_ms}ms`;
-
-    applyFastCues(data.emotion, data.fast_cues || {});
-    speakText(data.reply, data.voice);
-  } catch (err) {
-    pendingEl.remove();
-    appendMsg('system', `网络异常：${err.message}`);
-  } finally {
-    sendBtn.disabled = false;
-    chatInput.focus();
-  }
+    const res = await fetch('/api/behavior/chat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message: clean, history, characterName: char.name, model: modelSelect.value, useMock: mockToggle.checked})});
+    pendingEl.remove(); const d = await res.json();
+    if (!res.ok) return void appendMsg('system', d.error || '请求失败');
+    history = [...history, {role: 'user', content: clean}, {role: 'assistant', content: d.reply}].slice(-12);
+    triggeredSet = new Set(d.triggered_rule_ids || []);
+    if (d.rules) renderRules(d.rules);
+    if (d.rule_ops?.length) appendMsg('system', `已更新行为记忆：${d.rule_ops.map(o => `${o.op === 'delete' ? '删除' : '记住'}「${o.trigger || o.id}」`).join('、')}`);
+    const eng = d.engine?.startsWith('ollama:') ? shortModel(d.engine.slice(7)) : d.engine;
+    appendMsg('assistant', d.reply, [`情绪:${d.emotion}`, `动作:${d.fast_cues?.gesture || 'idle'}`, eng, `${d.latency_ms}ms`, ...(triggeredSet.size ? [`命中:${[...triggeredSet].join(',')}`] : [])]);
+    latencyBadge.hidden = false; latencyBadge.textContent = `${d.latency_ms}ms`;
+    applyFastCues(d.emotion, d.fast_cues || {}); speakText(d.reply, d.voice);
+  } catch (err) { pendingEl.remove(); appendMsg('system', `网络异常：${err.message}`); }
+  finally { sendBtn.disabled = false; chatInput.focus(); }
 }
 
-chatForm.addEventListener('submit', e => {
-  e.preventDefault();
-  sendMessage(chatInput.value);
-});
+$('#chat-form').onsubmit = e => { e.preventDefault(); sendMessage(chatInput.value); };
+$$('.quick-prompts button').forEach(b => b.onclick = () => sendMessage(b.dataset.prompt));
 
-document.querySelectorAll('.quick-prompts button').forEach(btn => {
-  btn.addEventListener('click', () => sendMessage(btn.dataset.prompt));
-});
-
-// Speech Recognition (Chinese microphone input)
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (SpeechRec) {
-  const rec = new SpeechRec();
-  rec.lang = 'zh-CN';
-  rec.interimResults = false;
-  let recording = false;
-
-  micBtn.addEventListener('click', () => {
-    stopSpeech();
-    if (recording) {
-      rec.stop();
-    } else {
-      recording = true;
-      micBtn.classList.add('recording');
-      rec.start();
-    }
-  });
-  rec.onresult = e => {
-    const transcript = e.results?.[0]?.[0]?.transcript;
-    if (transcript) sendMessage(transcript);
-  };
-  rec.onend = () => {
-    recording = false;
-    micBtn.classList.remove('recording');
-  };
-  rec.onerror = () => {
-    recording = false;
-    micBtn.classList.remove('recording');
-  };
-} else {
-  micBtn.disabled = true;
-  micBtn.title = '当前浏览器不支持原生语音识别';
-}
+  const rec = new SpeechRec(); rec.lang = 'zh-CN'; rec.interimResults = false; let recording = false;
+  const stopRec = () => { recording = false; micBtn.classList.remove('recording'); };
+  micBtn.onclick = () => { stopSpeech(); if (recording) rec.stop(); else { recording = true; micBtn.classList.add('recording'); rec.start(); } };
+  rec.onresult = e => { const t = e.results?.[0]?.[0]?.transcript; if (t) sendMessage(t); };
+  rec.onend = rec.onerror = stopRec;
+} else { micBtn.disabled = true; micBtn.title = '当前浏览器不支持原生语音识别'; }
 
 refreshStatus();
-loadRules();
+fetch('/api/behavior/rules').then(r => r.json()).then(d => d.rules && renderRules(d.rules));

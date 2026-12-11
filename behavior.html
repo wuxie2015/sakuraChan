@@ -3,96 +3,77 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>祥子 · 实时行为定制原型 (Milestone 1)</title>
+    <title>祥子 · 3D 全身骨骼行为定制原型</title>
   </head>
   <body>
     <div class="lab-shell">
-      <main id="stage" aria-label="实时行为角色舞台">
+      <main id="stage" aria-label="3D 全身骨骼角色舞台">
         <div class="stage-topbar">
-          <div class="stage-title">
-            <span class="badge">Milestone 1</span>
-            <span>本地大脑 · 快通道微动作 · 行为记忆</span>
-          </div>
+          <div class="stage-title"><span class="badge" id="mode-badge">高颜值原建模</span><span>实时对话定制 · 行为记忆 · 支持拖入 VRM</span></div>
           <div class="stage-links">
-            <a href="./">返回原对话室</a>
+            <button type="button" class="stage-btn" id="restore-btn" hidden>切回原建模</button>
+            <button type="button" class="stage-btn" id="cam-toggle" hidden>切换全身</button>
+            <label class="stage-btn" title="支持拖入或选择任意高颜值 .vrm 3D 角色模型解锁全身与手部骨骼">导入 VRM<input id="vrm-file" type="file" accept=".vrm" hidden /></label>
+            <a href="./">原对话室</a>
           </div>
         </div>
-
-        <div id="stage-loading" role="status">正在载入角色舞台…</div>
-
-        <div class="telemetry" aria-label="实时动作参数遥测">
-          <div class="telemetry-row">
-            <span>情绪 <strong id="t-emotion">neutral</strong></span>
-            <span>歪头 <strong id="t-tilt">0°</strong></span>
-            <span>转头 <strong id="t-yaw">0°</strong></span>
-            <span>低/抬头 <strong id="t-pitch">0°</strong></span>
-            <span>脸红 <strong id="t-blush">0%</strong></span>
-            <span>视线 <strong id="t-gaze">直视</strong></span>
+        <div id="stage-loading" role="status">正在载入祥子…</div>
+        <div id="drop-overlay" hidden>松开即可加载你的 .vrm 3D 角色</div>
+        <div class="stage-bottom">
+          <div class="gesture-bar" id="gesture-bar" aria-label="全身与手部动作快捷测试" hidden>
+            <button type="button" data-gesture="wave">挥手</button>
+            <button type="button" data-gesture="shy_fidget">害羞搓手</button>
+            <button type="button" data-gesture="think_chin">托腮思考</button>
+            <button type="button" data-gesture="hands_on_hips">叉腰</button>
+            <button type="button" data-gesture="cover_mouth">捂嘴</button>
+            <button type="button" data-gesture="shrug">摊手</button>
+            <button type="button" data-gesture="idle">放松</button>
+          </div>
+          <div class="telemetry" aria-label="实时动作参数遥测">
+            <div class="telemetry-row">
+              <span>情绪 <strong id="t-emotion">neutral</strong></span>
+              <span>动作 <strong id="t-gesture">idle</strong></span>
+              <span>歪头 <strong id="t-tilt">0°</strong></span>
+              <span>转头 <strong id="t-yaw">0°</strong></span>
+              <span>脸红 <strong id="t-blush">0%</strong></span>
+              <span>视线 <strong id="t-gaze">直视用户</strong></span>
+            </div>
           </div>
         </div>
       </main>
-
       <aside class="panel">
         <header class="panel-header">
           <div class="engine-status">
             <span id="ollama-dot" class="dot offline"></span>
             <div>
-              <div class="engine-title">
-                <strong id="ollama-label">检测本地 Ollama…</strong>
-                <span id="latency-badge" class="latency" hidden></span>
-              </div>
+              <div class="engine-title"><strong id="ollama-label">检测本地 Ollama…</strong><span id="latency-badge" class="latency" hidden></span></div>
               <div class="engine-sub" id="ollama-hint">Ollama 服务 192.168.3.120:11434</div>
             </div>
           </div>
           <div class="engine-controls">
             <select id="model-select" title="选择 Ollama 模型">
-              <option value="hf.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF:Q4_K_M">
-                Huihui-Qwen3-VL-4B-Instruct (Q4_K_M)
-              </option>
+              <option value="hf.co/mradermacher/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF:Q4_K_M">Huihui-Qwen3-VL-4B-Instruct:Q4_K_M</option>
             </select>
-            <label class="mock-toggle" title="未启动 Ollama 时，先用本地规则模拟体验动作与记忆">
-              <input id="mock-mode" type="checkbox" />
-              <span>模拟模式</span>
-            </label>
+            <label class="mock-toggle" title="未启动 Ollama 时，先用本地规则模拟体验动作与记忆"><input id="mock-mode" type="checkbox" /><span>模拟模式</span></label>
           </div>
         </header>
-
         <section class="memory-box" aria-label="Behavior Memory 行为记忆库">
-          <div class="section-head">
-            <h2>Behavior Memory（已学会的行为习惯）</h2>
-            <span id="rule-count" class="count-pill">0 条</span>
-          </div>
+          <div class="section-head"><h2>Behavior Memory（已学会的行为习惯）</h2><span id="rule-count" class="count-pill">0 条</span></div>
           <ul id="rules-list" class="rules-list"></ul>
         </section>
-
         <section class="chat-box" aria-label="实时对话与行为定制">
           <div id="chat-log" class="chat-log" role="log">
-            <div class="msg assistant">
-              你好，我是祥子。你可以直接用对话教我专属习惯，例如说“<strong>以后我叫你名字你就歪头害羞</strong>”，然后再叫我的名字测试！
-            </div>
+            <div class="msg assistant">你好，我是祥子（3D 全身骨骼版）。你可以拖动画面 360° 旋转，也可以直接用对话教我动作和手势，例如“<strong>以后打招呼就挥手</strong>”，或者把任意 <code>.vrm</code> 模型拖进来直接换人！</div>
           </div>
-
           <div class="quick-prompts">
-            <button type="button" data-prompt="以后我叫你名字祥子时，你就要歪头害羞脸红，先撇开视线再偷瞄我">
-              + 教她：叫名字就歪头害羞
-            </button>
-            <button type="button" data-prompt="祥子！今天过得怎么样？">
-              ▶ 测试触发：叫她祥子
-            </button>
-            <button type="button" data-prompt="你现在假装很认真地向左上方看，思考一个难题">
-              ▶ 即时指挥：抬头思考
-            </button>
+            <button type="button" data-prompt="祥子你好呀，向我挥挥手吧！">▶ 挥手打招呼</button>
+            <button type="button" data-prompt="祥子！今天过得怎么样？">▶ 叫她祥子（触发害羞）</button>
+            <button type="button" data-prompt="你托着下巴认真思考一下这个问题">▶ 托腮思考</button>
+            <button type="button" data-prompt="哼，你叉着腰生气给我看看">▶ 叉腰傲娇</button>
           </div>
-
           <form id="chat-form" class="composer">
             <button id="mic-btn" type="button" class="mic-btn" title="点击开始中文语音输入">🎤</button>
-            <input
-              id="chat-input"
-              type="text"
-              placeholder="输入对话，或直接教她一个长期行为习惯…"
-              autocomplete="off"
-              required
-            />
+            <input id="chat-input" type="text" placeholder="输入对话，或直接教她全身与手部习惯…" autocomplete="off" required />
             <button id="send-btn" type="submit">发送</button>
           </form>
         </section>

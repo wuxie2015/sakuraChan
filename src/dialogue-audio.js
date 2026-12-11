@@ -1,68 +1,42 @@
-const sampleRate = 24000;
+const SAMPLE_RATE = 24000;
 
 export function decodeVoiceChunk(context, pcm) {
   const bytes = typeof pcm === 'string'
-    ? Uint8Array.from(atob(pcm), character => character.charCodeAt(0)).buffer
+    ? Uint8Array.from(atob(pcm), c => c.charCodeAt(0)).buffer
     : pcm;
-  const samples = new DataView(bytes);
-  const buffer = context.createBuffer(1, bytes.byteLength / 2, sampleRate);
+  const view = new DataView(bytes);
+  const buffer = context.createBuffer(1, bytes.byteLength / 2, SAMPLE_RATE);
   const channel = buffer.getChannelData(0);
-  for (let i = 0; i < channel.length; i++) {
-    channel[i] = samples.getInt16(i * 2, true) / 32768;
-  }
+  for (let i = 0; i < channel.length; i++) channel[i] = view.getInt16(i * 2, true) / 32768;
   return buffer;
 }
 
-export function createVoicePlayback(context, analyse, onEnd, {leadTime = .12, silenceLimit = Infinity} = {}) {
+export function createVoicePlayback(context, analyse, onEnd, {leadTime = 0.12} = {}) {
   const analyser = analyse ? context.createAnalyser() : null;
-  if (analyser) {
-    analyser.fftSize = 512;
-    analyser.connect(context.destination);
-  }
+  if (analyser) { analyser.fftSize = 512; analyser.connect(context.destination); }
   const sources = new Set();
   let nextStart = 0, complete = false;
-  let consecutiveSilence = 0;
-
-  function dispose() {
-    analyser?.disconnect();
-    onEnd();
-  }
+  const dispose = () => { analyser?.disconnect(); onEnd(); };
 
   return {
     analyser,
     enqueue(buffer) {
-      if (silenceLimit !== Infinity && buffer.getChannelData(0).every(sample => sample === 0)) {
-        // Gemini can stream seconds of zero padding between spoken phrases.
-        if (!sources.size || consecutiveSilence >= silenceLimit) return;
-        consecutiveSilence += buffer.duration;
-      } else {
-        consecutiveSilence = 0;
-      }
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(analyser ?? context.destination);
-      sources.add(source);
-      source.onended = () => {
-        source.disconnect();
-        sources.delete(source);
+      const src = context.createBufferSource();
+      src.buffer = buffer;
+      src.connect(analyser ?? context.destination);
+      sources.add(src);
+      src.onended = () => {
+        src.disconnect();
+        sources.delete(src);
         if (complete && !sources.size) dispose();
       };
-      // Leave a small lead for the next audio packet. Reschedule from the
-      // current audio clock if an upstream pause drains the queue.
       if (nextStart <= context.currentTime) nextStart = context.currentTime + leadTime;
-      source.start(nextStart);
+      src.start(nextStart);
       nextStart += buffer.duration;
     },
-    finish() {
-      complete = true;
-      if (!sources.size) dispose();
-    },
+    finish() { complete = true; if (!sources.size) dispose(); },
     stop() {
-      for (const source of sources) {
-        source.onended = null;
-        source.stop();
-        source.disconnect();
-      }
+      for (const s of sources) { s.onended = null; s.stop(); s.disconnect(); }
       sources.clear();
       dispose();
     },
