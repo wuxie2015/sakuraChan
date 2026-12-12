@@ -13,6 +13,7 @@ export default defineConfig(({mode}) => {
     mountLiveInterpretation(server.httpServer, key);
   };
   return {
+    base: './',
     plugins: [{name: 'silk-dialogue', configureServer: mount, configurePreviewServer: mount}],
     build: {
       rollupOptions: {

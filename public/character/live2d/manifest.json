@@ -23,7 +23,7 @@
     {
       "id": "back_hair",
       "label": "後ろ髪",
-      "url": "/character/live2d/back_hair.png",
+      "url": "./character/live2d/back_hair.png",
       "z": 0,
       "cols": 30,
       "rows": 34,
@@ -33,7 +33,7 @@
     {
       "id": "body",
       "label": "体・服",
-      "url": "/character/live2d/body.png",
+      "url": "./character/live2d/body.png",
       "z": 1,
       "cols": 28,
       "rows": 44,
@@ -43,8 +43,8 @@
     {
       "id": "face",
       "label": "顔・まつ毛・口",
-      "url": "/character/live2d/face.png",
-      "closedUrl": "/character/live2d/face_closed.png",
+      "url": "./character/live2d/face.png",
+      "closedUrl": "./character/live2d/face_closed.png",
       "z": 2,
       "cols": 44,
       "rows": 42,
@@ -54,7 +54,7 @@
     {
       "id": "front_hair",
       "label": "前髪・サイド髪",
-      "url": "/character/live2d/front_hair.png",
+      "url": "./character/live2d/front_hair.png",
       "z": 3,
       "cols": 26,
       "rows": 28,

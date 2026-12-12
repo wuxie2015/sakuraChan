@@ -437,7 +437,7 @@ export function createLive2DStage(mount) {
     if (!readyPromise) {
       readyPromise = (async () => {
         const loadImg = url => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
-        manifest = await (await fetch('/character/live2d/manifest.json')).json();
+        manifest = await (await fetch('./character/live2d/manifest.json')).json();
         charAspect = manifest.canvas.width / manifest.canvas.height;
         const imgs = await Promise.all(manifest.layers.map(l => loadImg(l.url)));
         const closedImgs = await Promise.all(manifest.layers.map(l => l.closedUrl ? loadImg(l.closedUrl) : null));
