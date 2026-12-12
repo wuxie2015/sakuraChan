@@ -7,14 +7,16 @@ body { margin: 0; height: 100dvh; min-height: 0; display: grid; grid-template-co
 .scene-tools { left: 24px; }
 .character-switch { right: 22px; }
 .tools-sep { width: 1px; height: 16px; background: #d6cbd9; margin: 0 2px; }
-.scene-tools button, .character-switch button, .live2d-bar button { border: 0; background: transparent; }
+.scene-tools button, .character-switch button, .live2d-bar button, .live2d-motion-bar button { border: 0; background: transparent; }
 .character-switch button { padding: 7px 12px; font-size: 13px; }
-.scene-tools button[aria-pressed=true], .character-switch button[aria-pressed=true], .live2d-bar button[aria-pressed=true] { background: #e7dce9; color: #493550; }
+.scene-tools button[aria-pressed=true], .character-switch button[aria-pressed=true], .live2d-bar button[aria-pressed=true], .live2d-motion-bar button[aria-pressed=true] { background: #e7dce9; color: #493550; }
 .character-switch button[aria-pressed=true] { font-weight: 600; }
-.live2d-bar { position: absolute; left: 24px; top: 72px; z-index: 2; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px; background: rgba(255,255,255,.88); backdrop-filter: blur(8px); border-radius: 10px; }
+.live2d-bar, .live2d-motion-bar { position: absolute; top: 72px; z-index: 2; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px; background: rgba(255,255,255,.88); backdrop-filter: blur(8px); border-radius: 10px; }
+.live2d-bar { left: 24px; }
+.live2d-motion-bar { right: 22px; }
 .live2d-bar .tools-sep { width: 100%; height: 1px; margin: 2px 0; }
-.live2d-bar[hidden] { display: none; }
-.live2d-bar button { padding: 5px 10px; font-size: 12px; }
+.live2d-bar[hidden], .live2d-motion-bar[hidden] { display: none; }
+.live2d-bar button, .live2d-motion-bar button { padding: 5px 10px; font-size: 12px; white-space: nowrap; }
 #scene canvas.live2d-canvas { position: absolute; inset: 0; z-index: 0; }
 #scene canvas[hidden] { display: none; }
 .scene-hint { position: absolute; bottom: 12px; left: 24px; z-index: 2; margin: 0; padding: 4px 10px; border-radius: 999px; background: rgba(18, 20, 28, 0.56); backdrop-filter: blur(6px); font-size: 12px; color: #d6dce8; pointer-events: none; }
@@ -58,6 +60,8 @@ textarea { flex: 1; min-width: 0; color: inherit; font: inherit; font-size: 16px
   .composer { padding: 10px 12px; }
   .scene-tools { top: 10px; left: 12px; }
   .character-switch { top: 10px; right: 12px; }
+  .live2d-bar { top: 54px; left: 12px; }
+  .live2d-motion-bar { top: 54px; right: 12px; }
   .scene-hint { left: 12px; bottom: 7px; }
   #loading { max-width: calc(100% - 48px); }
 }

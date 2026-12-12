@@ -8,7 +8,7 @@
     <title>祥子 · 对话室</title>
     <script>
       if (location.protocol === "file:") document.addEventListener("DOMContentLoaded", () => {
-        document.body.innerHTML = '<main style="max-width:520px;margin:15vh auto;padding:32px;border-radius:16px;background:#fffaf6;color:#514742;font:16px/1.8 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 10px 40px #0001"><h1 style="font-size:24px;margin-top:0">请通过启动入口打开 Silk</h1><p>在 Finder 的 silk 文件夹里双击 <strong>启动 Silk.command</strong>，网站会自动启动并打开。</p><p>请保留启动时出现的终端窗口。</p><a style="color:#6b7164" href="http://127.0.0.1:5173/">已经启动？点击打开本地网站 →</a></main>';
+        document.body.innerHTML = '<main style="max-width:520px;margin:15vh auto;padding:32px;border-radius:16px;background:#fffaf6;color:#514742;font:16px/1.8 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 10px 40px #0001"><h1 style="font-size:24px;margin-top:0">请通过启动入口打开祥子对话室</h1><p>请使用本地服务或在线地址访问，不要直接用文件方式打开。</p><a style="color:#6b7164" href="http://127.0.0.1:5173/">已经启动？点击打开本地网站 →</a></main>';
         document.body.style.cssText = "background:#e8e1df;margin:0";
       });
     </script>
@@ -32,6 +32,15 @@
         <button type="button" data-l2d-expr="surprised" aria-pressed="false">惊讶</button>
         <span class="tools-sep" aria-hidden="true"></span>
         <button type="button" id="l2d-mesh" aria-pressed="false">网格</button>
+      </div>
+      <div class="live2d-motion-bar" aria-label="Live2D 动作与摄影姿势" hidden>
+        <button type="button" data-l2d-motion="idle" aria-pressed="true">静止</button>
+        <button type="button" data-l2d-motion="jump" aria-pressed="false">跳跃</button>
+        <button type="button" data-l2d-motion="turn" aria-pressed="false">转身</button>
+        <button type="button" data-l2d-motion="leg_hook" aria-pressed="false">勾左腿</button>
+        <button type="button" data-l2d-motion="breeze" aria-pressed="false">微风</button>
+        <button type="button" data-l2d-motion="tilt_pose" aria-pressed="false">歪头杀</button>
+        <button type="button" data-l2d-motion="idol_sway" aria-pressed="false">元气</button>
       </div>
       <div class="character-switch" role="group" aria-label="切换角色">
         <button type="button" data-character="silk" aria-pressed="true">祥子</button>

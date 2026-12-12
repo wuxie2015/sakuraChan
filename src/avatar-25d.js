@@ -13,8 +13,9 @@ const isInterpret = params.get('mode') === 'interpret', reviewExpr = params.get(
 const initialYaw = Number.isFinite(Number(params.get('yaw'))) ? ((Number(params.get('yaw')) % 360) + 360) % 360 : 0;
 let activeChar = getCharacter(params.get('character') || localStorage.getItem('silk-character') || 'silk');
 
-const mount = $('#scene'), loadingEl = $('#loading'), hintEl = $('.scene-hint'), charSwitch = $('.character-switch'), l2dBar = $('.live2d-bar');
+const mount = $('#scene'), loadingEl = $('#loading'), hintEl = $('.scene-hint'), charSwitch = $('.character-switch'), l2dBar = $('.live2d-bar'), l2dMotionBar = $('.live2d-motion-bar');
 let renderMode = '25d', live2dStage = null, l2dMesh = false;
+const FULL_BODY_MOTIONS = new Set(['jump', 'turn', 'leg_hook', 'idol_sway']);
 if (isInterpret) { if (charSwitch) charSwitch.hidden = true; $('.conversation').hidden = true; mount.classList.add('interpret-stage'); }
 else if (hintEl) { hintEl.hidden = false; hintEl.textContent = '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正'; }
 
@@ -134,6 +135,7 @@ async function setRenderMode(next) {
   const isL2d = renderMode === 'live2d';
   $$('.scene-tools button[data-render]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.render === renderMode)));
   if (l2dBar) l2dBar.hidden = !isL2d;
+  if (l2dMotionBar) l2dMotionBar.hidden = !isL2d;
   if (hintEl && !isInterpret) hintEl.textContent = isL2d ? '移动鼠标追随 · 拖动平移 · 滚轮缩放 · 双击回正' : '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正';
   renderer.domElement.hidden = isL2d;
   if (isL2d) {
@@ -143,15 +145,25 @@ async function setRenderMode(next) {
     live2dStage.setDialogueExpression(expression);
     await live2dStage.setActive(true);
     if (loadingEl) loadingEl.hidden = true;
+    const initMotion = params.get('motion');
+    if (initMotion && $(`.live2d-motion-bar button[data-l2d-motion="${initMotion}"]`)) {
+      selectMotion(initMotion);
+    }
   } else {
     void live2dStage?.setActive(false);
   }
+}
+function selectMotion(motion) {
+  live2dStage?.setMotion(motion);
+  $$('.live2d-motion-bar button[data-l2d-motion]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.l2dMotion === motion)));
+  if (FULL_BODY_MOTIONS.has(motion) && view !== 'full') applyViewPreset('full');
 }
 $$('.scene-tools button[data-render]').forEach(b => b.addEventListener('click', () => void setRenderMode(b.dataset.render)));
 $$('.live2d-bar button[data-l2d-expr]').forEach(b => b.addEventListener('click', () => {
   live2dStage?.setPreviewExpression(b.dataset.l2dExpr);
   $$('.live2d-bar button[data-l2d-expr]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
 }));
+$$('.live2d-motion-bar button[data-l2d-motion]').forEach(b => b.addEventListener('click', () => selectMotion(b.dataset.l2dMotion)));
 $('#l2d-mesh')?.addEventListener('click', e => {
   l2dMesh = !l2dMesh;
   e.currentTarget.setAttribute('aria-pressed', String(l2dMesh));
