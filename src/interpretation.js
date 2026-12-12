@@ -29,7 +29,7 @@ export function initInterpretation(onSpeech) {
 
   async function start() {
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
-      status.textContent = '当前浏览器无法使用麦克风。请在本机浏览器打开 Silk 或使用 HTTPS。';
+      status.textContent = '当前浏览器无法使用麦克风。请在本机浏览器打开或使用 HTTPS。';
       return;
     }
     let output, mic;
@@ -85,7 +85,7 @@ export function initInterpretation(onSpeech) {
         } catch { reset(cur, '无法处理同传音频，请重试。'); }
       };
       socket.onclose = () => { if (cur.phase !== 'done') reset(cur, '同传连接已断开，请重试。'); };
-      socket.onerror = () => reset(cur, '无法连接同传，请检查 Silk 服务是否正在运行。');
+      socket.onerror = () => reset(cur, '无法连接同传，请检查本地服务是否正在运行。');
     } catch (err) {
       reset(cur, err.name === 'NotAllowedError' ? '请允许麦克风访问后重试。'
         : err.name === 'NotFoundError' ? '找不到麦克风。' : '无法启动麦克风，请检查设备后重试。');

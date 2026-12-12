@@ -68,7 +68,7 @@ export function initDialogue(onSpeech, onExpression) {
     const article = document.createElement('article');
     article.className = 'message ' + role;
     const name = document.createElement('span');
-    name.className = 'speaker'; name.textContent = role === 'user' ? '你' : 'Silk';
+    name.className = 'speaker'; name.textContent = role === 'user' ? '你' : '祥子';
     const p = document.createElement('p');
     p.textContent = text;
     article.append(name, p); feed.append(article); scroll();
@@ -99,7 +99,7 @@ export function initDialogue(onSpeech, onExpression) {
     const turn = request = {controller, reply};
     updateExpr(); send.disabled = true; input.value = '';
     const userMessage = addMessage('user', text);
-    status.textContent = 'Silk 正在准备语音…';
+    status.textContent = '祥子正在准备语音…';
     try {
       audioContext ??= new AudioContext();
       void audioContext.resume().catch(() => {});
@@ -115,7 +115,7 @@ export function initDialogue(onSpeech, onExpression) {
           if (!reply.button) {
             showReply(reply);
             if (audioContext.state === 'running') startPlayback(reply); else updateExpr();
-            status.textContent = 'Silk 正在回复…';
+            status.textContent = '祥子正在回复…';
           }
           if (player?.reply === reply) player.playback.enqueue(buf);
         } else {

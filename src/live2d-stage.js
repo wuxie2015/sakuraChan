@@ -239,11 +239,14 @@ export function createLive2DStage(mount) {
     const {vCount, baseNx, baseNy, baseUv, posArr, uvArr, id} = layer;
     const [hxP, hyP] = manifest.pivots.head, [bxP, byP] = manifest.pivots.body, lm = manifest.faceLandmarks;
     const faceH = layer.bounds[3] - layer.bounds[1];
-    const bodyAngle = st.bodyZ * 0.06, headAngle = st.headZ * 0.22 + bodyAngle * 0.6;
+    const bodyAngle = st.bodyZ * 0.055, headAngle = st.headZ * 0.18 + bodyAngle * 0.55;
     const cB = Math.cos(bodyAngle), sB = Math.sin(bodyAngle), cH = Math.cos(headAngle), sH = Math.sin(headAngle);
     const breath = Math.sin(t * 1.9) * 0.55;
     const headBodyDx = st.bodyX * 0.015 + Math.sin(bodyAngle) * (byP - hyP) * 0.22;
     const headBodyDy = -breath * 0.0022;
+    // Shared rigid skull offset (keeps crown, face, chin, and neck locked as one cohesive head)
+    const skullDx = st.headX * 0.007;
+    const skullDy = -st.headY * 0.0025;
 
     for (let i = 0; i < vCount; i++) {
       const u = baseUv[i * 2], v = baseUv[i * 2 + 1];
@@ -258,22 +261,25 @@ export function createLive2DStage(mount) {
         const dx = (nx - bxP) * charAspect, dy = ny - byP;
         nx = bxP + (dx * cB - dy * sB) / charAspect + st.bodyX * 0.018 * upper;
         ny = byP + (dx * sB + dy * cB);
-        const neckW = smoothstep(0.22, 0.175, ny);
-        nx += st.headX * 0.005 * neckW;
-        ny += st.headY * 0.002 * neckW;
+        // Lock neck top seamlessly behind the chin in ALL head X/Y/Z poses (prevents floating-head gap!)
+        const neckW = smoothstep(0.218, 0.176, ny) * Math.exp(-(((nx - 0.5) / 0.11) ** 2));
+        nx += skullDx * neckW;
+        ny += (skullDy - Math.max(0, st.headY) * 0.009 - Math.abs(st.headZ) * 0.003) * neckW;
       } else {
         if (id === 'face') {
           const cx = lm.centerX, side = u - cx;
-          const faceMask = smoothstep(0.95, 0.25, Math.hypot(side * 1.4, (v - 0.52) * 1.3));
-          const bulge = Math.cos(clamp(side * 2.5, -1.5, 1.5)) * smoothstep(0.92, 0.2, Math.abs(v - 0.54));
-          nx += st.headX * (0.014 + 0.011 * bulge) * faceMask - st.headX * side * Math.abs(st.headX) * 0.018;
-          ny -= st.headY * (0.008 + 0.006 * bulge) * faceMask - st.headX * side * st.headY * 0.012;
+          // True 2.5D spherical feature shift INSIDE the face silhouette (chin & skull outline stay anchored!)
+          const innerFace = smoothstep(0.92, 0.35, Math.hypot(side * 1.55, (v - 0.52) * 1.45));
+          const chinAnchor = smoothstep(0.96, 0.72, v);
+          const bulge = Math.cos(clamp(side * 2.4, -1.4, 1.4)) * smoothstep(0.92, 0.22, Math.abs(v - 0.54));
+          nx += skullDx + st.headX * 0.009 * bulge * innerFace - st.headX * side * Math.abs(st.headX) * 0.010 * innerFace;
+          ny += skullDy - st.headY * 0.0065 * bulge * innerFace * chinAnchor;
 
           for (let k = 0; k < 2; k++) {
             const [bx, by, brx, bry] = k === 0 ? lm.leftBrow : lm.rightBrow;
             const bw = Math.exp(-(((u - bx) / (brx * 1.2)) ** 2) - (((v - by) / (bry * 1.9)) ** 2));
             const inner = k === 0 ? (u - bx) : (bx - u);
-            ny -= bw * (st.browY * 0.0040 + (st.browY < 0 ? -st.browY * inner * 0.016 : 0));
+            ny -= bw * (st.browY * 0.0038 + (st.browY < 0 ? -st.browY * inner * 0.015 : 0));
           }
           for (let k = 0; k < 2; k++) {
             const [ex, ey, erx, ery] = k === 0 ? lm.leftEye : lm.rightEye;
@@ -282,37 +288,41 @@ export function createLive2DStage(mount) {
             const meetY = ey + ery * 0.42;
             if (close > 0.005) {
               const upB = Math.exp(-(((v - (ey - ery * 0.30)) / (ery * 1.15)) ** 2));
-              ny += (meetY - v) * faceH * upB * arch * Math.sin(close * Math.PI) * 0.24;
+              ny += (meetY - v) * faceH * upB * arch * Math.sin(close * Math.PI) * 0.22;
             }
-            if (st.smile > 0.05) ny -= Math.exp(-(((v - (ey + ery * 1.25)) / (ery * 1.1)) ** 2)) * arch * st.smile * 0.0020;
+            if (st.smile > 0.05) ny -= Math.exp(-(((v - (ey + ery * 1.25)) / (ery * 1.1)) ** 2)) * arch * st.smile * 0.0018;
             const [ix, iy, irx, iry] = k === 0 ? lm.leftIris : lm.rightIris;
             const irisW = Math.exp(-(((u - ix) / (irx * 1.15)) ** 2) - (((v - iy) / (iry * 1.18)) ** 2)) * (1 - close * 0.85);
-            su -= st.eyeX * 0.028 * irisW; sv += st.eyeY * 0.020 * irisW;
+            su -= st.eyeX * 0.026 * irisW; sv += st.eyeY * 0.018 * irisW;
           }
           const [mx, my, mrx, mry] = lm.mouth;
           if (st.mouthOpen > 0.005) {
-            const jawW = smoothstep(my - mry * 0.15, my + mry * 0.55, v) * smoothstep(0.98, 0.85, v) * Math.exp(-(((u - mx) / (mrx * 2.0)) ** 2));
-            ny += st.mouthOpen * 0.0055 * jawW;
+            const jawW = smoothstep(my - mry * 0.15, my + mry * 0.55, v) * smoothstep(0.95, 0.82, v) * Math.exp(-(((u - mx) / (mrx * 1.9)) ** 2));
+            ny += st.mouthOpen * 0.0042 * jawW;
           }
           if (Math.abs(st.smile) > 0.01) {
             const cw = Math.exp(-(((Math.abs(u - mx) - mrx * 0.8) / (mrx * 0.65)) ** 2) - (((v - my) / (mry * 1.3)) ** 2));
-            ny -= st.smile * 0.0028 * cw; nx += Math.sign(u - mx) * st.smile * 0.0020 * cw;
+            ny -= st.smile * 0.0026 * cw; nx += Math.sign(u - mx) * st.smile * 0.0018 * cw;
           }
         } else if (id === 'front_hair') {
-          const hang = smoothstep(0.16, 0.96, v), tip = hang * hang;
-          const breeze = Math.sin(t * 2.6 + u * 6.5 - v * 4.0) * 0.0024;
-          nx += st.headX * (0.024 + 0.005 * smoothstep(0, 0.5, v)) - st.headX * (u - 0.5) * Math.abs(st.headX) * 0.015;
-          ny -= st.headY * 0.013;
-          nx += (st.frontX * 0.028 + breeze) * tip;
-          ny += (st.frontY * 0.011 + Math.abs(st.frontX) * 0.003) * tip;
+          // Crown (v < 0.25) stays tightly locked to skull; bangs/side-locks get subtle foreground depth & physics
+          const crownFree = smoothstep(0.10, 0.42, v);
+          const hang = smoothstep(0.22, 0.96, v), tip = hang * hang;
+          const breeze = Math.sin(t * 2.6 + u * 6.5 - v * 4.0) * 0.0022;
+          nx += skullDx + st.headX * 0.0075 * crownFree;
+          ny += skullDy - st.headY * 0.0042 * crownFree;
+          nx += (st.frontX * 0.024 + breeze) * tip;
+          ny += (st.frontY * 0.009 + Math.abs(st.frontX) * 0.003) * tip;
         } else if (id === 'back_hair') {
-          const hang = smoothstep(0.14, 0.96, v), tip = hang * hang;
+          // Upper crown (v < 0.20) stays 100% locked to skull & front_hair; only lower flowing hair gets back-depth parallax & sway
+          const lowerHair = smoothstep(0.18, 0.46, v);
+          const hang = smoothstep(0.18, 0.96, v), tip = hang * hang;
           const springX = lerp(st.backLX, st.backRX, smoothstep(0.38, 0.62, u));
-          const wave = Math.sin(t * 2.1 - v * 7.0 + u * 5.0) * 0.0042 + Math.sin(t * 3.4 - v * 11.0 - u * 3.0) * 0.0014;
-          nx -= st.headX * 0.018 * (1 - tip * 0.3);
-          ny += st.headY * 0.010;
-          nx += (springX * 0.044 + wave) * tip;
-          ny += (st.backY * 0.012 + Math.abs(springX) * 0.005) * tip;
+          const wave = Math.sin(t * 2.1 - v * 7.0 + u * 5.0) * 0.0038 + Math.sin(t * 3.4 - v * 11.0 - u * 3.0) * 0.0013;
+          nx += skullDx - st.headX * 0.011 * lowerHair;
+          ny += skullDy + st.headY * 0.005 * lowerHair;
+          nx += (springX * 0.038 + wave) * tip;
+          ny += (st.backY * 0.010 + Math.abs(springX) * 0.004) * tip;
         }
         const dx = (nx - hxP) * charAspect, dy = ny - hyP;
         nx = hxP + (dx * cH - dy * sH) / charAspect + headBodyDx;

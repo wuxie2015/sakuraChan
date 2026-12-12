@@ -24,7 +24,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio * 1.5, 2.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 mount.appendChild(renderer.domElement);
-renderer.domElement.setAttribute('aria-label', 'Silk 2.5D 角色，左右 360° 拖动旋转，滚轮缩放，双击回正');
+renderer.domElement.setAttribute('aria-label', '祥子 2.5D 角色，左右 360° 拖动旋转，滚轮缩放，双击回正');
 renderer.domElement.tabIndex = 0;
 
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
@@ -283,7 +283,7 @@ function selectCharacter(id, isInitial = false) {
   Promise.all([loadTex(angles[0], true, maxAniso), loadTex(`${dir}/maps.png`, false, maxAniso), loadTex(`${dir}/blink.png`, true, maxAniso), loadTex(`${dir}/speak.png`, true, maxAniso), loadTex(`${dir}/happy.png`, true, maxAniso)])
     .then(([base, maps, blink, speak, happy]) => {
       if (rev !== loadRev) return;
-      if (!base) { if (loadingEl) { loadingEl.hidden = false; loadingEl.textContent = `暂未放置「${char.name}」立绘（请放到 public${dir}/base.png），可点右上角切回 Silk。`; } return; }
+      if (!base) { if (loadingEl) { loadingEl.hidden = false; loadingEl.textContent = `暂未放置「${char.name}」立绘（请放到 public${dir}/base.png），可点右上角切回祥子。`; } return; }
       turntableTextures.fill(null);
       turntableTextures[0] = uniforms.uTexA.value = uniforms.uTexB.value = base;
       uniforms.uMaps.value = maps || emptyTex; uniforms.uBlinkMap.value = blink || emptyTex; uniforms.uSpeakMap.value = speak || emptyTex; uniforms.uHappyMap.value = happy || emptyTex;

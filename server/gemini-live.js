@@ -1,7 +1,7 @@
 export const model = 'gemini-3.8-live';
 export const endpoint = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
 const VOICE = 'Aoede';
-const INSTRUCTION = '你的名字是 Silk。你是屏幕中的对话伙伴。用用户使用的语言自然地口语回答，默认简短，必要时可以详细解释。避免读出 Markdown 格式。';
+const INSTRUCTION = '你的名字是祥子。你是屏幕中的对话伙伴。用用户使用的语言自然地口语回答，默认简短，必要时可以详细解释。避免读出 Markdown 格式。';
 
 function wav(pcm) {
   const h = Buffer.alloc(44);
