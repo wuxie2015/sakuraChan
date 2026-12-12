@@ -3,6 +3,7 @@ import {initDialogue} from './dialogue.js';
 import {createSpeechVisemes} from './speech-visemes.js';
 import {getCharacter} from './characters.js';
 import {createBlinker, emptyTex, loadTex} from './stage-utils.js';
+import {createLive2DStage} from './live2d-stage.js';
 import './style.css';
 
 const {clamp, lerp, smoothstep} = THREE.MathUtils;
@@ -12,7 +13,8 @@ const isInterpret = params.get('mode') === 'interpret', reviewExpr = params.get(
 const initialYaw = Number.isFinite(Number(params.get('yaw'))) ? ((Number(params.get('yaw')) % 360) + 360) % 360 : 0;
 let activeChar = getCharacter(params.get('character') || localStorage.getItem('silk-character') || 'silk');
 
-const mount = $('#scene'), loadingEl = $('#loading'), hintEl = $('.scene-hint'), charSwitch = $('.character-switch');
+const mount = $('#scene'), loadingEl = $('#loading'), hintEl = $('.scene-hint'), charSwitch = $('.character-switch'), l2dBar = $('.live2d-bar');
+let renderMode = '25d', live2dStage = null, l2dMesh = false;
 if (isInterpret) { if (charSwitch) charSwitch.hidden = true; $('.conversation').hidden = true; mount.classList.add('interpret-stage'); }
 else if (hintEl) { hintEl.hidden = false; hintEl.textContent = '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正'; }
 
@@ -121,16 +123,47 @@ function applyViewPreset(next, immediate = false) {
   view = next; zoomFactor = 1;
   Object.assign(camTarget, view === 'portrait' ? activeChar.portraitCam : activeChar.fullCam);
   if (immediate) Object.assign(camCurrent, camTarget);
+  live2dStage?.setView(view, immediate);
   $$('.scene-tools button[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
 }
 $$('.scene-tools button[data-view]').forEach(b => b.addEventListener('click', () => applyViewPreset(b.dataset.view)));
 applyViewPreset(view, true);
+
+async function setRenderMode(next) {
+  renderMode = next === 'live2d' ? 'live2d' : '25d';
+  const isL2d = renderMode === 'live2d';
+  $$('.scene-tools button[data-render]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.render === renderMode)));
+  if (l2dBar) l2dBar.hidden = !isL2d;
+  if (hintEl && !isInterpret) hintEl.textContent = isL2d ? '移动鼠标追随 · 拖动平移 · 滚轮缩放 · 双击回正' : '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正';
+  renderer.domElement.hidden = isL2d;
+  if (isL2d) {
+    if (!live2dStage) live2dStage = createLive2DStage(mount);
+    if (loadingEl) { loadingEl.hidden = false; loadingEl.textContent = '正在载入 Live2D 角色…'; }
+    live2dStage.setView(view, true);
+    live2dStage.setDialogueExpression(expression);
+    await live2dStage.setActive(true);
+    if (loadingEl) loadingEl.hidden = true;
+  } else {
+    void live2dStage?.setActive(false);
+  }
+}
+$$('.scene-tools button[data-render]').forEach(b => b.addEventListener('click', () => void setRenderMode(b.dataset.render)));
+$$('.live2d-bar button[data-l2d-expr]').forEach(b => b.addEventListener('click', () => {
+  live2dStage?.setPreviewExpression(b.dataset.l2dExpr);
+  $$('.live2d-bar button[data-l2d-expr]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+}));
+$('#l2d-mesh')?.addEventListener('click', e => {
+  l2dMesh = !l2dMesh;
+  e.currentTarget.setAttribute('aria-pressed', String(l2dMesh));
+  live2dStage?.setShowMesh(l2dMesh);
+});
 
 const turntableTextures = new Array(8).fill(null);
 let yawDeg = initialYaw, yawVel = 0, resetYaw = null, pitchDrag = 0, dragging = false, lastMove = 0;
 const ptrTarget = {x: 0, y: 0}, ptrCurr = {x: 0, y: 0}, lastPtr = {x: 0, y: 0};
 
 mount.addEventListener('pointermove', e => {
+  if (renderMode !== '25d') return;
   const r = mount.getBoundingClientRect();
   if (dragging) {
     const now = performance.now(), dt = Math.max(0.008, (now - lastMove) * 0.001), dYaw = -(e.clientX - lastPtr.x) * 0.42;
@@ -143,15 +176,15 @@ mount.addEventListener('pointermove', e => {
   }
 });
 mount.addEventListener('pointerdown', e => {
-  if (e.target.closest('button, a')) return;
+  if (renderMode !== '25d' || e.target.closest('button, a')) return;
   dragging = true; yawVel = 0; resetYaw = null; lastPtr.x = e.clientX; lastPtr.y = e.clientY; lastMove = performance.now();
   mount.setPointerCapture?.(e.pointerId);
 });
 const endDrag = () => { if (dragging) { dragging = false; if (performance.now() - lastMove > 90) yawVel = 0; } };
 mount.addEventListener('pointerup', endDrag); mount.addEventListener('pointercancel', endDrag);
 mount.addEventListener('pointerleave', () => { if (!dragging) ptrTarget.x = ptrTarget.y = 0; });
-mount.addEventListener('dblclick', e => { if (!e.target.closest('button, a')) { resetYaw = 0; yawVel = 0; } });
-mount.addEventListener('wheel', e => { e.preventDefault(); zoomFactor = clamp(zoomFactor * (1 + e.deltaY * 0.0012), 0.62, 1.55); }, {passive: false});
+mount.addEventListener('dblclick', e => { if (renderMode === '25d' && !e.target.closest('button, a')) { resetYaw = 0; yawVel = 0; } });
+mount.addEventListener('wheel', e => { if (renderMode !== '25d') return; e.preventDefault(); zoomFactor = clamp(zoomFactor * (1 + e.deltaY * 0.0012), 0.62, 1.55); }, {passive: false});
 
 let speaking = false, analyser = null, samples = null, visemes = null, expression = reviewExpr || 'neutral';
 const onSpeech = (playing, src) => {
@@ -160,7 +193,7 @@ const onSpeech = (playing, src) => {
   else samples = visemes = null;
 };
 if (isInterpret) void import('./interpretation.js').then(({initInterpretation}) => initInterpretation(onSpeech));
-else initDialogue(onSpeech, next => { if (!reviewExpr) expression = next || 'neutral'; });
+else initDialogue(onSpeech, next => { if (!reviewExpr) { expression = next || 'neutral'; live2dStage?.setDialogueExpression(expression); } });
 
 const resize = () => {
   const {width, height} = mount.getBoundingClientRect();
@@ -221,6 +254,7 @@ function animate(now) {
   }
   const lr = 1 - Math.exp(-dt * 18), er = 1 - Math.exp(-dt * 5), cr = 1 - Math.exp(-dt * 6);
   uniforms.uSpeak.value = speakS = lerp(speakS, tOpen, lr); uniforms.uMouthRound.value = roundS = lerp(roundS, tRound, lr); uniforms.uMouthSpread.value = spreadS = lerp(spreadS, tSpread, lr);
+  if (renderMode === 'live2d') { live2dStage?.setSpeech(speakS, roundS, spreadS); return; }
   uniforms.uHappy.value = happyS = lerp(happyS, expression === 'happy' ? 1 : expression === 'reply' ? 0.45 : 0, er);
   uniforms.uThinking.value = thinkS = lerp(thinkS, expression === 'thinking' ? 1 : 0, er);
 
@@ -261,3 +295,4 @@ function selectCharacter(id, isInitial = false) {
 
 $$('.character-switch button[data-character]').forEach(b => b.addEventListener('click', () => { if (b.dataset.character !== activeChar.id) selectCharacter(b.dataset.character); }));
 selectCharacter(activeChar.id, true);
+if (params.get('render') === 'live2d') void setRenderMode('live2d');

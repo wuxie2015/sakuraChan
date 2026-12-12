@@ -16,9 +16,22 @@
   </head>
   <body>
     <main id="scene" aria-label="Silk 角色">
-      <div class="scene-tools" aria-label="角色视角">
+      <div class="scene-tools" aria-label="角色视角与模式">
         <button type="button" data-view="portrait" aria-pressed="true">近景</button>
         <button type="button" data-view="full" aria-pressed="false">全身</button>
+        <span class="tools-sep" aria-hidden="true"></span>
+        <button type="button" data-render="25d" aria-pressed="true">2.5D</button>
+        <button type="button" data-render="live2d" aria-pressed="false">Live2D</button>
+      </div>
+      <div class="live2d-bar" aria-label="Live2D 表情与网格" hidden>
+        <button type="button" data-l2d-expr="neutral" aria-pressed="true">通常</button>
+        <button type="button" data-l2d-expr="happy" aria-pressed="false">开心</button>
+        <button type="button" data-l2d-expr="shy" aria-pressed="false">害羞</button>
+        <button type="button" data-l2d-expr="wink" aria-pressed="false">眨眼</button>
+        <button type="button" data-l2d-expr="tsundere" aria-pressed="false">傲娇</button>
+        <button type="button" data-l2d-expr="surprised" aria-pressed="false">惊讶</button>
+        <span class="tools-sep" aria-hidden="true"></span>
+        <button type="button" id="l2d-mesh" aria-pressed="false">网格</button>
       </div>
       <div class="character-switch" role="group" aria-label="切换角色">
         <button type="button" data-character="silk" aria-pressed="true">Silk</button>

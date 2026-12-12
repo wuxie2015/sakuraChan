@@ -1,0 +1,180 @@
+{
+  "has_neck_or_layer_seam": {
+    "type": "noul",
+    "instructions": "角色颈部、下巴或各分层部件（前发、脸、身体、后发）之间是否出现明显的断层、双层脖子错位、拼接黑缝或硬边？",
+    "criteria": {
+      "true_description": "下巴与脖子之间出现明显双层轮廓、V形切口浮在衣领上、或头发/脸/身体图层错位分离。",
+      "false_description": "颈部、下巴与各图层衔接自然平滑，像完整一体的 Live2D 模型。"
+    }
+  },
+  "has_back_hair_gap": {
+    "type": "noul",
+    "instructions": "角色转头、歪头或脸颊轮廓边缘处，后发图层是否出现明显的镂空缺口、透出异常背景黑缝或与头部脱节？",
+    "criteria": {
+      "true_description": "下颌/耳旁出现异常暗色月牙缺口、后发出现明显空洞露底，或前后发明显错开断裂。",
+      "false_description": "后发连续饱满，转头歪头时脸部轮廓后方无异常镂空缺口。"
+    }
+  },
+  "has_uncanny_3d_doll_look": {
+    "type": "noul",
+    "instructions": "角色面部或整体画风是否呈现诡异的写实 3D 人偶感、塑料肌理感，偏离精致的二次元赛璐璐/原神 Live2D 画风？",
+    "criteria": {
+      "true_description": "皮肤呈写实 3D 渲染质感或可怕谷人偶感，五官像写实模型被强行 2D 拉伸。",
+      "false_description": "整体为纯正干净的二次元动漫赛璐璐/原神 Live2D 插画风格，线条清晰自然。"
+    }
+  },
+  "has_eyelid_or_blink_artifact": {
+    "type": "noul",
+    "instructions": "在眨眼或闭眼（Wink）画面中，闭合的眼皮是否出现明显瑕疵（如奇怪横线、色块贴片感、眼球/虹膜穿出眼皮、或睫毛断裂糊成一团）？",
+    "criteria": {
+      "true_description": "闭眼处出现生硬色块、异常水平条纹、金色眼球从闭合眼睑下漏出、或睫毛线条破碎扭曲。",
+      "false_description": "闭眼与眨眼干净自然，眼皮平滑无杂线，睫毛弧线利落清晰，或画面中无闭眼状态。"
+    }
+  },
+  "has_eye_gaze_distortion": {
+    "type": "noul",
+    "instructions": "睁眼状态下，瞳孔、眼神光、眼白或眼眶是否出现明显畸形拉伸、严重大小眼或视线诡异漂移？",
+    "criteria": {
+      "true_description": "瞳孔变形糊掉、眼眶被拉扯扭曲、或左右眼位置与大小明显失调。",
+      "false_description": "双眼明亮对称、虹膜清澈锐利，视线方向自然协调。"
+    }
+  },
+  "has_mouth_rig_artifact": {
+    "type": "noul",
+    "instructions": "在微笑、害羞或惊讶张嘴画面中，嘴部是否出现明显错位、生硬黑洞贴片感、唇线断裂或下巴异常拉伸？",
+    "criteria": {
+      "true_description": "张嘴口腔偏离唇线位置、像一块突兀的黑/暗色贴纸糊在脸上、边缘毛糙锯齿，或嘴角撕裂。",
+      "false_description": "闭嘴微笑与张嘴口腔都贴合二次元画风，位置准确、边缘柔和自然。"
+    }
+  },
+  "has_blush_or_face_artifact": {
+    "type": "noul",
+    "instructions": "脸红腮红、眉毛形变或面部阴影是否出现块状脏污、边缘过硬、位置偏离或遮挡眼睛/鼻子的问题？",
+    "criteria": {
+      "true_description": "腮红呈突兀红块或盖住眼白、眉毛弯曲断裂、或面部出现明显污渍伪影。",
+      "false_description": "腮红柔和自然贴合双颊，眉毛与面部阴影干净协调。"
+    }
+  },
+  "has_hair_alpha_or_halo": {
+    "type": "noul",
+    "instructions": "前发、侧发、蝴蝶结或后发边缘是否残留明显的白色/绿色杂边、抠图锯齿或块状透明噪点？",
+    "criteria": {
+      "true_description": "发丝外轮廓可见明显亮色白边、色晕残留、粗糙锯齿或悬浮噪点。",
+      "false_description": "发丝与配饰边缘干净利落，与背景自然融合。"
+    }
+  },
+  "has_body_or_outfit_distortion": {
+    "type": "noul",
+    "instructions": "角色服装（领结、衬衫褶皱、格纹裙）、肩膀或手臂是否出现明显拉伸扭曲、网格撕裂或比例失调？",
+    "criteria": {
+      "true_description": "衣领/蝴蝶结歪斜变形、格纹裙明显拉花撕裂，或肩臂轮廓异常扭曲。",
+      "false_description": "服饰纹理清晰工整，身体比例与形变自然。"
+    }
+  },
+  "has_ui_overlap_or_clipping": {
+    "type": "noul",
+    "instructions": "页面上的按钮、表情控制条或提示文字是否遮挡角色面部、出现按钮文字异常换行裁切或与底部文字重叠？",
+    "criteria": {
+      "true_description": "UI 控件遮住角色脸部、按钮文字被挤成两行或截断、或控件与提示文字互相叠压。",
+      "false_description": "界面布局清爽有序，控件不遮挡角色核心区域且排版整齐。"
+    }
+  },
+  "has_low_res_blur_or_aliasing": {
+    "type": "noul",
+    "instructions": "角色面部或线条是否整体明显发糊、低分辨率像素化或严重锯齿？",
+    "criteria": {
+      "true_description": "面部五官与线条发虚模糊，或存在强烈马赛克/锯齿感。",
+      "false_description": "画面清晰锐利，达到高清二次元立绘渲染标准。"
+    }
+  },
+  "has_broken_canvas_or_layout": {
+    "type": "noul",
+    "instructions": "画面是否存在黑屏、白屏、角色裁切过偏（如头顶被切掉）或明显的渲染异常？",
+    "criteria": {
+      "true_description": "画布未渲染、角色头顶或主体被严重裁切出画面、或出现明显渲染错误。",
+      "false_description": "角色居中构图完整，渲染正常稳定。"
+    }
+  },
+  "art_style_category": {
+    "type": "choice",
+    "instructions": "判断图中 Live2D 角色的美术风格最接近哪一类？",
+    "criteria": {
+      "genshin_anime_live2d": "精致的原神/米哈游风格二次元赛璐璐 Live2D 立绘，线条与光影干净通透",
+      "classic_2d_cel": "标准二次元平涂/赛璐璐 2D 动漫插画风格",
+      "semi_realistic_3d": "偏写实 3D 建模或 2.5D 写实人偶渲染风格",
+      "uncanny_mixed": "写实与 2D 变形混杂、带有明显违和感或恐怖谷观感",
+      "other": "不属于以上风格"
+    }
+  },
+  "facial_rig_quality": {
+    "type": "choice",
+    "instructions": "综合评估角色在各表情（通常、眨眼、张嘴、害羞等）下的面部绑定与形变观感。",
+    "criteria": {
+      "clean_expressive": "各表情自然可爱、五官贴合干净，无明显绑定破绽",
+      "minor_rig_glitches": "整体好看，但个别表情（如闭眼或张嘴）有轻微可察觉的瑕疵",
+      "stiff_or_uncanny": "表情生硬、不协调或略显怪异",
+      "broken_features": "存在明显的五官错位、眼皮崩坏或嘴部穿帮",
+      "other": "无法判断"
+    }
+  },
+  "layer_integration": {
+    "type": "choice",
+    "instructions": "评估前发、脸部、颈部、身体与后发各透明图层的融合程度。",
+    "criteria": {
+      "seamless_live2d": "各图层严丝合缝、层次自然，完全看不出拆层拼接痕迹",
+      "slight_seam": "整体融合良好，仔细看边缘或颈部有极轻微接缝",
+      "obvious_cutout": "明显可见剪纸拼贴感、颈部断层或图层错位",
+      "other": "无法判断"
+    }
+  },
+  "art_style_fidelity": {
+    "type": "score",
+    "instructions": "评估整体美术风格是否达到精致原神 / 高品质二次元 Live2D 成品水准（0 最差，3 最好）。",
+    "criteria": [
+      "0 - 极差：画风诡异粗糙，完全不符合二次元 Live2D 审美",
+      "1 - 较差：画风混杂或略显廉价，细节和线条不够精致",
+      "2 - 良好：干净好看的二次元动漫 Live2D 画风，偶有小细节可提升",
+      "3 - 优秀：媲美商用精品手游/原神风格的精致 2D 立绘质感"
+    ]
+  },
+  "eye_and_blink_quality": {
+    "type": "score",
+    "instructions": "评估眼部渲染、眼神光以及眨眼/Wink 闭合时的自然流畅度（0 最差，3 最好）。",
+    "criteria": [
+      "0 - 极差：眼部严重变形或闭眼完全崩坏穿帮",
+      "1 - 较差：闭眼有明显杂线/色块/露眼球，或睁眼略显呆滞",
+      "2 - 良好：睁眼灵动、闭眼自然，仅有极细微可改进处",
+      "3 - 优秀：睁眼如宝石通透，闭眼/Wink 睫毛弧度与眼皮过渡毫无破绽"
+    ]
+  },
+  "mouth_and_expression_quality": {
+    "type": "score",
+    "instructions": "评估微笑、害羞、惊讶张嘴等表情的生动度与口型自然度（0 最差，3 最好）。",
+    "criteria": [
+      "0 - 极差：嘴部错位或表情僵硬诡异",
+      "1 - 较差：张嘴略像贴图或与画风略有割裂感",
+      "2 - 良好：各种表情自然贴合，口型与腮红协调可爱",
+      "3 - 优秀：表情极富表现力，张嘴/微笑/害羞浑然天成"
+    ]
+  },
+  "layering_and_depth_quality": {
+    "type": "score",
+    "instructions": "评估拆层精度、颈部下颌衔接、发丝透明边缘与层次感（0 最差，3 最好）。",
+    "criteria": [
+      "0 - 极差：明显颈部断层、后发缺口或严重白边穿帮",
+      "1 - 较差：局部有可见接缝、轻微抠图残留或层次略生硬",
+      "2 - 良好：图层严密自然，无明显接缝或漏底",
+      "3 - 优秀：工业级 Live2D 分层观感，衔接丝滑且立体层次出色"
+    ]
+  },
+  "overall_live2d_readiness": {
+    "type": "score",
+    "instructions": "综合判断是否达到可直接交付给用户使用的 Live2D 成品水准（0 最差，3 最好）。",
+    "criteria": [
+      "0 - 不可用：存在明显怪异观感或致命绑定硬伤，必须重做",
+      "1 - 需返工：存在肉眼可见的眼皮/口型/接缝瑕疵，需针对性修复",
+      "2 - 可交付：整体精致自然，无明显缺陷，达到良好可用成品水准",
+      "3 - 精品：画风、分层、表情与交互界面均无可见破绽，直接达精品标准"
+    ]
+  }
+}

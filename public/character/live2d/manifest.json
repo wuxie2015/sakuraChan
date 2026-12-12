@@ -1,0 +1,65 @@
+{
+  "character": "祥子 (Genshin Live2D)",
+  "canvas": { "width": 1530, "height": 2720 },
+  "pivots": {
+    "head": [0.500, 0.192],
+    "body": [0.500, 0.850],
+    "chest": [0.500, 0.295],
+    "waist": [0.500, 0.368]
+  },
+  "faceLandmarks": {
+    "centerX": 0.500,
+    "leftEye": [0.285, 0.520, 0.125, 0.068],
+    "rightEye": [0.715, 0.520, 0.125, 0.068],
+    "leftIris": [0.295, 0.530, 0.068, 0.060],
+    "rightIris": [0.705, 0.530, 0.068, 0.060],
+    "leftBrow": [0.270, 0.365, 0.135, 0.032],
+    "rightBrow": [0.730, 0.365, 0.135, 0.032],
+    "mouth": [0.500, 0.785, 0.088, 0.042],
+    "leftCheek": [0.265, 0.645, 0.105, 0.055],
+    "rightCheek": [0.735, 0.645, 0.105, 0.055]
+  },
+  "layers": [
+    {
+      "id": "back_hair",
+      "label": "後ろ髪",
+      "url": "/character/live2d/back_hair.png",
+      "z": 0,
+      "cols": 30,
+      "rows": 34,
+      "bounds": [0.19934640522875818, 0.0375, 0.7986928104575163, 0.4511029411764706],
+      "meshColor": [0.45, 0.70, 1.0]
+    },
+    {
+      "id": "body",
+      "label": "体・服",
+      "url": "/character/live2d/body.png",
+      "z": 1,
+      "cols": 28,
+      "rows": 44,
+      "bounds": [0.17712418300653594, 0.17647058823529413, 0.8222222222222222, 0.9801470588235294],
+      "meshColor": [0.72, 0.56, 1.0]
+    },
+    {
+      "id": "face",
+      "label": "顔・まつ毛・口",
+      "url": "/character/live2d/face.png",
+      "closedUrl": "/character/live2d/face_closed.png",
+      "z": 2,
+      "cols": 44,
+      "rows": 42,
+      "bounds": [0.3980392156862745, 0.07279411764705883, 0.6026143790849673, 0.1974264705882353],
+      "meshColor": [0.28, 0.96, 0.78]
+    },
+    {
+      "id": "front_hair",
+      "label": "前髪・サイド髪",
+      "url": "/character/live2d/front_hair.png",
+      "z": 3,
+      "cols": 26,
+      "rows": 28,
+      "bounds": [0.3503267973856209, 0.0375, 0.6490196078431373, 0.275],
+      "meshColor": [1.0, 0.62, 0.82]
+    }
+  ]
+}

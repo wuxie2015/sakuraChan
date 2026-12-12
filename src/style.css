@@ -3,14 +3,21 @@
 body { margin: 0; height: 100dvh; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); overflow: hidden; }
 #scene { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
 #scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-.scene-tools, .character-switch { position: absolute; z-index: 1; top: 22px; display: flex; gap: 5px; padding: 4px; background: #fffc; border-radius: 10px; }
+.scene-tools, .character-switch { position: absolute; z-index: 1; top: 22px; display: flex; align-items: center; gap: 5px; padding: 4px; background: #fffc; border-radius: 10px; }
 .scene-tools { left: 24px; }
 .character-switch { right: 22px; }
-.scene-tools button, .character-switch button { border: 0; background: transparent; }
+.tools-sep { width: 1px; height: 16px; background: #d6cbd9; margin: 0 2px; }
+.scene-tools button, .character-switch button, .live2d-bar button { border: 0; background: transparent; }
 .character-switch button { padding: 7px 12px; font-size: 13px; }
-.scene-tools button[aria-pressed=true], .character-switch button[aria-pressed=true] { background: #e7dce9; color: #493550; }
+.scene-tools button[aria-pressed=true], .character-switch button[aria-pressed=true], .live2d-bar button[aria-pressed=true] { background: #e7dce9; color: #493550; }
 .character-switch button[aria-pressed=true] { font-weight: 600; }
-.scene-hint { position: absolute; bottom: 12px; left: 24px; z-index: 1; margin: 0; font-size: 12px; color: #8b8591; pointer-events: none; }
+.live2d-bar { position: absolute; left: 24px; top: 72px; z-index: 2; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px; background: rgba(255,255,255,.88); backdrop-filter: blur(8px); border-radius: 10px; }
+.live2d-bar .tools-sep { width: 100%; height: 1px; margin: 2px 0; }
+.live2d-bar[hidden] { display: none; }
+.live2d-bar button { padding: 5px 10px; font-size: 12px; }
+#scene canvas.live2d-canvas { position: absolute; inset: 0; z-index: 0; }
+#scene canvas[hidden] { display: none; }
+.scene-hint { position: absolute; bottom: 12px; left: 24px; z-index: 2; margin: 0; padding: 4px 10px; border-radius: 999px; background: rgba(18, 20, 28, 0.56); backdrop-filter: blur(6px); font-size: 12px; color: #d6dce8; pointer-events: none; }
 #loading { position: fixed; z-index: 2; top: 45%; left: 24px; max-width: calc(100% - 440px); pointer-events: none; background: #fff; border-radius: 10px; padding: 12px 16px; }
 .conversation, #interpretation:not([hidden]) { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; background: #fcfafc; border-inline-start: 1px solid #ded3de; }
 .conversation[hidden], #interpretation[hidden] { display: none; }
