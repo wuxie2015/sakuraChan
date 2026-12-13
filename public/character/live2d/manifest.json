@@ -34,9 +34,11 @@
       "id": "body",
       "label": "体・服",
       "url": "./character/live2d/body.png",
+      "hookUrl": "./character/live2d/body_leg_hook.png",
+      "turnUrl": "./character/live2d/body_turn.png",
       "z": 1,
-      "cols": 72,
-      "rows": 56,
+      "cols": 36,
+      "rows": 48,
       "bounds": [0.17712418300653594, 0.17647058823529413, 0.8222222222222222, 0.9801470588235294],
       "meshColor": [0.72, 0.56, 1.0]
     },
