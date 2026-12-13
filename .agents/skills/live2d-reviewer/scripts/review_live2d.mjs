@@ -77,7 +77,8 @@ async function uploadVideo(videoPath, apiKey) {
     if (fileObj.state === 'FAILED') throw new Error(`File processing failed: ${JSON.stringify(fileObj)}`);
     await new Promise(r => setTimeout(r, 2000));
     const poll = await fetch(`${API_BASE}/v1beta/${fileObj.name}`, {headers: {'x-goog-api-key': apiKey}});
-    fileObj = (await poll.json()).file || fileObj;
+    const polled = await poll.json();
+    fileObj = polled.file || polled;
   }
   throw new Error('Timed out waiting for uploaded video to become ACTIVE');
 }

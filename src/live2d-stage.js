@@ -36,14 +36,23 @@ void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
 const BG_FS = `#version 300 es
 precision highp float;
-in vec2 vUv; uniform vec2 uMouse; out vec4 fragColor;
+in vec2 vUv; uniform vec2 uMouse; uniform vec3 uCam; uniform float uViewAspect; uniform vec2 uShadow; // (centerX, jumpNorm)
+out vec4 fragColor;
 void main() {
   vec3 topC = vec3(0.118, 0.129, 0.173), midC = vec3(0.155, 0.165, 0.215), botC = vec3(0.102, 0.112, 0.155);
   vec3 col = vUv.y > 0.5 ? mix(midC, topC, (vUv.y - 0.5) * 2.0) : mix(botC, midC, vUv.y * 2.0);
   vec2 gc = vec2(0.50 + uMouse.x * 0.05, 0.58 + uMouse.y * 0.04);
   col += vec3(0.055, 0.062, 0.110) * exp(-dot(vUv - gc, vUv - gc) * 2.8);
   float vig = smoothstep(1.22, 0.25, length((vUv - 0.5) * vec2(1.2, 1.05)));
-  fragColor = vec4(col * mix(0.86, 1.0, vig), 1.0);
+  col *= mix(0.86, 1.0, vig);
+  // Soft grounded floor contact shadow beneath loafers (scales & fades as character jumps)
+  vec2 ndc = vUv * 2.0 - 1.0;
+  vec2 wp = vec2(ndc.x * 0.5 * uViewAspect, ndc.y * 0.5) / max(0.001, uCam.z) + uCam.xy;
+  float j = clamp(uShadow.y, 0.0, 1.0);
+  vec2 sd = (wp - vec2(uShadow.x, -0.476)) / vec2(0.118 * (1.0 + j * 0.36), 0.016 * (1.0 + j * 0.28));
+  float sh = exp(-dot(sd, sd) * 2.1) * mix(0.42, 0.12, j);
+  col *= 1.0 - sh;
+  fragColor = vec4(col, 1.0);
 }`;
 
 const MESH_VS = `#version 300 es
@@ -76,20 +85,21 @@ void main() {
       col.rgb *= 1.0 - legM * uLegHook * 0.16;
     }
     if (abs(uBodyTurn) > 0.02) {
-      float farSide = smoothstep(0.45, 0.85, uBodyTurn > 0.0 ? vUv.x : (1.0 - vUv.x));
-      col.rgb *= 1.0 - farSide * abs(uBodyTurn) * 0.12;
+      float farSide = smoothstep(0.42, 0.86, uBodyTurn > 0.0 ? vUv.x : (1.0 - vUv.x));
+      float nearSide = smoothstep(0.42, 0.15, uBodyTurn > 0.0 ? vUv.x : (1.0 - vUv.x));
+      col.rgb *= 1.0 - farSide * abs(uBodyTurn) * 0.16 + nearSide * abs(uBodyTurn) * 0.04;
     }
   } else if (uLayerKind == 2) {
-    // Pixel-aligned artist-drawn Genshin closed-eye blend per eye
+    // Pixel-aligned artist-drawn Genshin closed-eye blend per eye (crisp anime snap)
     if (uEyeCloseL > 0.02 || uEyeCloseR > 0.02) {
       vec4 closed = texture(uClosedTex, vUv);
       for (int i = 0; i < 2; i++) {
         vec4 e = i == 0 ? uLeftEye : uRightEye;
         float cl = i == 0 ? uEyeCloseL : uEyeCloseR;
         if (cl > 0.02) {
-          vec2 d = (vUv - e.xy) / (e.zw * vec2(1.52, 1.58));
-          float mask = smoothstep(1.22, 0.68, length(d));
-          col.rgb = mix(col.rgb, closed.rgb, mask * smoothstep(0.18, 0.55, cl));
+          vec2 d = (vUv - e.xy) / (e.zw * vec2(1.50, 1.56));
+          float mask = smoothstep(1.18, 0.72, length(d));
+          col.rgb = mix(col.rgb, closed.rgb, mask * smoothstep(0.28, 0.46, cl));
         }
       }
     }
@@ -139,73 +149,83 @@ void main(){ fragColor = vec4(uColor, 0.45); }`;
 // Evaluate photography motion & pose overlays smoothly
 function sampleMotion(name, mt) {
   const m = {
-    jumpY: 0, crouch: 0, bodyTurn: 0, legHook: 0, armLift: 0, skirtFlare: 0,
+    jumpY: 0, crouch: 0, bodyTurn: 0, legHook: 0, rightLegLift: 0, armLift: 0, armDiff: 0, skirtFlare: 0,
     wind: 0, bodyX: 0, bodyZ: 0, headX: 0, headY: 0, headZ: 0,
     eyeX: 0, eyeY: 0, smile: 0, blush: 0, mouthOpen: 0, zoomAdd: 0,
   };
   if (!name || name === 'idle') return m;
 
   if (name === 'jump') {
-    // Looping energetic studio jump: brief anticipation crouch -> buoyant airborne arc -> soft landing
-    const cyc = mt % 1.55;
-    if (cyc < 0.24) {
-      const u = cyc / 0.24;
+    // Energetic anime studio jump: deep squash anticipation -> hang-time airborne arc w/ both legs tucked -> cushioned landing rebound
+    const cyc = mt % 1.58;
+    if (cyc < 0.26) {
+      const u = cyc / 0.26;
       const dip = Math.sin(u * Math.PI);
-      m.crouch = dip * 0.90;
-      m.jumpY = -dip * 0.020;
-      m.armLift = -dip * 0.24;
-      m.headY = -dip * 0.24;
-    } else if (cyc < 1.02) {
-      const u = (cyc - 0.24) / 0.78;
+      m.crouch = dip * 1.15;
+      m.jumpY = -dip * 0.024;
+      m.armLift = -dip * 0.34;
+      m.headY = -dip * 0.30;
+      m.skirtFlare = dip * 0.22;
+    } else if (cyc < 1.06) {
+      const u = (cyc - 0.26) / 0.80;
       const arc = Math.sin(u * Math.PI);
-      m.jumpY = arc * 0.068;
-      m.zoomAdd = -arc * 0.05;
-      m.armLift = arc * 0.90;
-      m.legHook = arc * 0.80;
-      m.skirtFlare = arc * 0.85;
-      m.headY = arc * 0.28;
-      m.headZ = arc * 0.20;
-      m.smile = arc * 0.85;
-      m.mouthOpen = arc * 0.30;
-      m.blush = arc * 0.26;
-    } else if (cyc < 1.30) {
-      const u = (cyc - 1.02) / 0.28;
+      const hang = Math.pow(arc, 0.82);
+      m.jumpY = hang * 0.080;
+      m.zoomAdd = -hang * 0.06;
+      m.armLift = hang * 1.18;
+      m.armDiff = Math.sin(u * Math.PI * 2) * 0.14;
+      m.legHook = hang * 0.92;
+      m.rightLegLift = hang * 0.50;
+      m.skirtFlare = hang * 1.05;
+      m.headY = hang * 0.32;
+      m.headZ = hang * 0.24;
+      m.bodyZ = -hang * 0.16;
+      m.smile = hang * 0.90;
+      m.mouthOpen = hang * 0.34;
+      m.blush = hang * 0.28;
+    } else if (cyc < 1.38) {
+      const u = (cyc - 1.06) / 0.32;
       const land = Math.sin(u * Math.PI);
-      m.crouch = land * 0.60;
-      m.jumpY = -land * 0.014;
-      m.skirtFlare = land * 0.38;
-      m.headY = -land * 0.16;
+      m.crouch = land * 0.78;
+      m.jumpY = -land * 0.016;
+      m.armLift = -land * 0.18;
+      m.skirtFlare = land * 0.45;
+      m.headY = -land * 0.20;
     }
   } else if (name === 'turn') {
-    // Graceful 3/4 photography turn with lingering over-the-shoulder look-back pauses (回眸转身)
-    const phase = Math.sin(mt * 1.15 + 0.85);
+    // Graceful 2.5D cylindrical 3/4 photography turn with lingering over-the-shoulder look-back pauses (回眸转身)
+    const phase = Math.sin(mt * 1.12 + 0.85);
     const hold = Math.tanh(phase * 2.4);
-    m.bodyTurn = hold * 0.92;
-    m.bodyZ = -hold * 0.30;
-    m.bodyX = hold * 0.32;
-    // Counter-turn head & lock gaze back toward the camera!
-    m.headX = -hold * 0.72;
-    m.headZ = hold * 0.34;
-    m.eyeX = -hold * 0.58;
-    m.armLift = Math.abs(hold) * 0.42;
-    m.skirtFlare = Math.abs(hold) * 0.48;
-    m.wind = -Math.cos(mt * 1.15 + 0.85) * 0.68;
-    m.smile = 0.55;
+    const vel = Math.cos(mt * 1.12 + 0.85);
+    m.bodyTurn = hold * 0.96;
+    m.bodyZ = -hold * 0.32;
+    m.bodyX = hold * 0.36;
+    // Counter-turn head & lock gaze back toward the camera for dramatic look-back parallax
+    m.headX = -hold * 0.82;
+    m.headZ = hold * 0.36;
+    m.eyeX = -hold * 0.62;
+    // Opposite-phase arm poise (near arm lifts gracefully, far arm tucks slightly)
+    m.armLift = 0.24 + Math.abs(hold) * 0.42;
+    m.armDiff = hold * 0.62;
+    m.skirtFlare = Math.abs(hold) * 0.52;
+    m.wind = -vel * 0.85 - hold * 0.22;
+    m.smile = 0.58;
     m.blush = 0.28;
   } else if (name === 'leg_hook') {
     // Iconic anime photography playful back-hooked left leg pose (片足曲げ / 向后勾起左腿)
-    const env = smoothstep(0, 0.35, mt);
+    const env = smoothstep(0, 0.38, mt);
     const sway = Math.sin(mt * 2.1);
     m.legHook = env * (0.96 + sway * 0.04);
-    m.bodyX = env * (-0.26 + sway * 0.05);
-    m.bodyZ = env * (-0.32 + sway * 0.05);
-    m.bodyTurn = env * -0.24;
-    m.armLift = env * (0.76 + sway * 0.08);
-    m.skirtFlare = env * 0.40;
-    m.headZ = env * (0.42 - sway * 0.06);
-    m.headX = env * 0.22;
+    m.bodyX = env * (-0.28 + sway * 0.05);
+    m.bodyZ = env * (-0.34 + sway * 0.05);
+    m.bodyTurn = env * -0.28;
+    m.armLift = env * (0.86 + sway * 0.08);
+    m.armDiff = env * -0.26;
+    m.skirtFlare = env * 0.42;
+    m.headZ = env * (0.44 - sway * 0.06);
+    m.headX = env * 0.24;
     m.headY = env * 0.08;
-    m.eyeX = env * 0.20;
+    m.eyeX = env * 0.22;
     m.smile = env * 0.85;
     m.blush = env * 0.38;
     m.mouthOpen = env * 0.16;
@@ -217,21 +237,21 @@ function sampleMotion(name, mt) {
     m.bodyZ = 0.16 * Math.sin(mt * 1.3);
     m.headZ = 0.24 + 0.08 * Math.sin(mt * 1.8);
     m.headX = -0.18;
-    m.armLift = 0.26 + 0.10 * Math.sin(mt * 1.6);
+    m.armLift = 0.28 + 0.12 * Math.sin(mt * 1.6);
     m.smile = 0.48;
     m.blush = 0.24;
   } else if (name === 'tilt_pose') {
     // Classic portrait photography contrapposto head-tilt & lean-in (歪头杀)
-    const env = smoothstep(0, 0.35, mt);
+    const env = smoothstep(0, 0.38, mt);
     const breathe = Math.sin(mt * 1.7);
-    m.bodyZ = env * (-0.32 + breathe * 0.04);
-    m.bodyTurn = env * 0.32;
+    m.bodyZ = env * (-0.34 + breathe * 0.04);
+    m.bodyTurn = env * 0.36;
     m.headZ = env * (0.64 + breathe * 0.06);
-    m.headX = env * -0.20;
+    m.headX = env * -0.22;
     m.headY = env * -0.10;
     m.eyeX = env * 0.24;
     m.eyeY = env * 0.12;
-    m.armLift = env * 0.36;
+    m.armLift = env * 0.40;
     m.zoomAdd = env * 0.18;
     m.smile = env * 0.82;
     m.blush = env * 0.50;
@@ -240,13 +260,15 @@ function sampleMotion(name, mt) {
     const s = Math.sin(mt * 2.8 + 0.6), c = Math.cos(mt * 2.8 + 0.6);
     m.bodyX = s * 0.45;
     m.bodyZ = s * 0.38;
-    m.bodyTurn = s * 0.38;
-    m.jumpY = Math.abs(c) * 0.024;
-    m.legHook = Math.max(0, -s) * 0.62;
-    m.armLift = 0.42 + Math.abs(s) * 0.44;
-    m.skirtFlare = 0.28 + Math.abs(s) * 0.36;
+    m.bodyTurn = s * 0.48;
+    m.jumpY = Math.abs(c) * 0.026;
+    m.legHook = Math.max(0, -s) * 0.64;
+    m.rightLegLift = Math.max(0, s) * 0.36;
+    m.armLift = 0.48 + Math.abs(s) * 0.46;
+    m.armDiff = s * 0.36;
+    m.skirtFlare = 0.28 + Math.abs(s) * 0.38;
     m.headZ = -s * 0.36;
-    m.headX = -s * 0.28;
+    m.headX = -s * 0.32;
     m.smile = 0.78;
     m.blush = 0.34;
   }
@@ -288,6 +310,9 @@ export function createLive2DStage(mount) {
   gl.enableVertexAttribArray(bgLoc); gl.vertexAttribPointer(bgLoc, 2, gl.FLOAT, false, 0, 0);
 
   const uBgMouse = gl.getUniformLocation(bgProg, 'uMouse');
+  const uBgCam = gl.getUniformLocation(bgProg, 'uCam');
+  const uBgAspect = gl.getUniformLocation(bgProg, 'uViewAspect');
+  const uBgShadow = gl.getUniformLocation(bgProg, 'uShadow');
   const uMesh = Object.fromEntries(['uCam', 'uViewAspect', 'uTex', 'uClosedTex', 'uLayerKind', 'uBlush', 'uMouthOpen', 'uMouthRound', 'uMouthSpread', 'uEyeCloseL', 'uEyeCloseR', 'uSmile', 'uLegHook', 'uBodyTurn', 'uLeftEye', 'uRightEye', 'uMouth', 'uLeftCheek', 'uRightCheek'].map(n => [n, gl.getUniformLocation(meshProg, n)]));
   const uWireCam = gl.getUniformLocation(wireProg, 'uCam');
   const uWireAspect = gl.getUniformLocation(wireProg, 'uViewAspect');
@@ -368,10 +393,11 @@ export function createLive2DStage(mount) {
     const bodyAngle = st.bodyZ * 0.075, headAngle = st.headZ * 0.20 + bodyAngle * 0.55;
     const cB = Math.cos(bodyAngle), sB = Math.sin(bodyAngle), cH = Math.cos(headAngle), sH = Math.sin(headAngle);
     const breath = Math.sin(t * 1.9) * 0.55;
-    const turnScaleX = 1.0 - Math.abs(st.bodyTurn) * 0.26;
-    // Exact head pivot transform matching the body layer's neck point (sub-pixel lock in all poses)
-    const hBaseX = hxP + st.bodyTurn * 0.012;
-    const hBaseY = hyP + st.crouch * 0.016 - breath * 0.0036;
+    const turnTheta = st.bodyTurn * 0.58;
+    const turnCenterDx = Math.sin(turnTheta) * 0.036;
+    // Exact head pivot transform matching the body layer's neck point (sub-pixel lock in all poses & 3/4 turns)
+    const hBaseX = hxP + turnCenterDx;
+    const hBaseY = hyP + st.crouch * 0.024 - breath * 0.0036;
     const hRelX = (hBaseX - bxP) * charAspect, hRelY = hBaseY - byP;
     const headBodyDx = (bxP + (hRelX * cB - hRelY * sB) / charAspect + st.bodyX * 0.024) - hxP;
     const headBodyDy = (byP + (hRelX * sB + hRelY * cB) - st.jumpY) - hyP;
@@ -388,20 +414,22 @@ export function createLive2DStage(mount) {
         // Clean bell-skirt mask in body UV space: 0 at waistband (v=0.25), 1 at hem (v=0.625), 0 before knees (v=0.646)
         const skirt = smoothstep(0.25, 0.625, v) * smoothstep(0.646, 0.625, v);
 
-        // 1. Graceful arm poise lift strictly outside the diagonal arm-to-skirt gap (full hands rotate cleanly)
-        if (Math.abs(st.armLift) > 0.005 && v > 0.05 && v < 0.55) {
+        // 1. Expressive asymmetric arm poise strictly split inside the measured skirt-to-sleeve transparent gap
+        if ((Math.abs(st.armLift) > 0.005 || Math.abs(st.armDiff) > 0.005) && v > 0.05 && v < 0.55) {
           const armVert = smoothstep(0.55, 0.49, v) * smoothstep(0.05, 0.11, v);
-          const rightBoundary = 0.70 + Math.max(0, v - 0.22) * 0.78;
+          const rightBoundary = v < 0.22 ? 0.675 : (0.672 + (v - 0.22) * 0.74);
           const leftBoundary = 1.0 - rightBoundary;
-          if (armVert > 0.001 && (u > rightBoundary - 0.02 || u < leftBoundary + 0.02)) {
+          const ramp = v < 0.19 ? 0.032 : 0.009; // soft cloth blend at armpit, crisp alpha-gap split below v=0.19
+          if (armVert > 0.001 && (u > rightBoundary - ramp - 0.01 || u < leftBoundary + ramp + 0.01)) {
             const isRightSide = u > 0.5;
             const shU = isRightSide ? 0.70 : 0.30, shV = 0.072;
             const sideM = isRightSide
-              ? smoothstep(rightBoundary - 0.022, rightBoundary + 0.028, u)
-              : smoothstep(leftBoundary + 0.022, leftBoundary - 0.028, u);
+              ? smoothstep(rightBoundary - ramp, rightBoundary + ramp, u)
+              : smoothstep(leftBoundary + ramp, leftBoundary - ramp, u);
             const armW = sideM * armVert;
             if (armW > 0.001) {
-              const ang = (isRightSide ? -1 : 1) * st.armLift * 0.24 * armW;
+              const sideLift = st.armLift + (isRightSide ? -st.armDiff : st.armDiff) * 0.50;
+              const ang = (isRightSide ? -1 : 1) * clamp(sideLift, -1.2, 1.2) * 0.28 * armW;
               const shNx = lerp(layer.bounds[0], layer.bounds[2], shU);
               const shNy = lerp(layer.bounds[1], layer.bounds[3], shV);
               const adx = (nx - shNx) * charAspect, ady = ny - shNy;
@@ -412,7 +440,7 @@ export function createLive2DStage(mount) {
           }
         }
 
-        // 2. Articulated left-leg back-hook pose (向后勾起左腿: split strictly inside transparent gap u in [0.500, 0.514])
+        // 2a. Articulated left-leg back-hook pose (向后勾起左腿: split strictly inside transparent gap u in [0.500, 0.514])
         if (st.legHook > 0.005 && u > 0.500 && v > 0.642) {
           const legCol = smoothstep(0.501, 0.513, u); // 0 on right leg & col 36 (0.500), 1 on col 37 (0.514) & left leg!
           const belowKnee = smoothstep(0.652, 0.705, v);
@@ -433,25 +461,52 @@ export function createLive2DStage(mount) {
           }
         }
 
-        // 3. Crouch knee-bend during jump anticipation/landing
-        if (st.crouch > 0.005) {
-          const kneeBend = smoothstep(0.68, 0.22, ny);
-          ny += st.crouch * 0.016 * kneeBend;
-          nx += (nx - 0.5) * st.crouch * 0.022 * skirt;
+        // 2b. Complementary right-leg airborne knee tuck during jump/idol_sway (split strictly inside transparent gap u in [0.486, 0.500])
+        if (st.rightLegLift > 0.005 && u < 0.500 && v > 0.642) {
+          const rLegCol = smoothstep(0.499, 0.487, u);
+          const belowKnee = smoothstep(0.652, 0.708, v);
+          const rM = rLegCol * belowKnee;
+          if (rM > 0.001) {
+            const kNx = lerp(layer.bounds[0], layer.bounds[2], 0.402);
+            const kNy = lerp(layer.bounds[1], layer.bounds[3], 0.665);
+            const h = st.rightLegLift * rM;
+            let ldx = (nx - kNx) * charAspect;
+            let ldy = (ny - kNy) * (1.0 - h * 0.30);
+            const ang = h * 0.36;
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            nx = kNx + (ldx * ca - ldy * sa) / charAspect - h * 0.008;
+            ny = kNy + (ldx * sa + ldy * ca) - h * 0.010;
+          }
         }
 
-        // 4. Breathing, chest bounce, and smooth wind/jump skirt hem flare
-        ny -= breath * 0.0036 * smoothstep(0.38, 0.21, ny) - st.chestY * 0.007 * chest;
-        nx += (nx - 0.5) * (breath * 0.014 * chest + st.skirtFlare * 0.11 * skirt);
-        ny -= st.skirtFlare * 0.010 * skirt;
-        nx += (st.skirtX * 0.016 + st.wind * 0.022 + Math.sin(t * 2.5 + nx * 12) * (0.0024 + Math.abs(st.wind) * 0.005)) * skirt;
+        // 3. Real squash-and-stretch anticipation crouch & landing knee-bend
+        if (st.crouch > 0.005) {
+          const kneeBend = smoothstep(0.72, 0.22, ny);
+          ny += st.crouch * 0.024 * kneeBend;
+          // Subtle outward knee-bend & skirt compression during squat
+          const kneeZone = Math.exp(-(((v - 0.68) / 0.11) ** 2));
+          nx += (nx - 0.5) * st.crouch * (0.045 * skirt + 0.055 * kneeZone);
+        }
 
-        // 5. 3/4 Photography Body Turn (waist-twist horizontal foreshortening + perspective shift)
+        // 4. Breathing, chest bounce, and dynamic jump/wind skirt hem flare
+        ny -= breath * 0.0036 * smoothstep(0.38, 0.21, ny) - st.chestY * 0.008 * chest;
+        nx += (nx - 0.5) * (breath * 0.014 * chest + st.skirtFlare * 0.14 * skirt);
+        ny -= (st.skirtFlare * 0.012 - st.backY * 0.010) * skirt;
+        nx += (st.skirtX * 0.018 + st.wind * 0.024 + Math.sin(t * 2.5 + nx * 12) * (0.0024 + Math.abs(st.wind) * 0.005)) * skirt;
+
+        // 5. True 2.5D Cylindrical Perspective Body Turn (centerline ribbon/buttons slide across chest + near/far shoulder foreshortening!)
         if (Math.abs(st.bodyTurn) > 0.002) {
-          const turnW = smoothstep(0.92, 0.20, ny);
-          const tx = (nx - 0.5) * lerp(1.0, turnScaleX, turnW);
-          nx = 0.5 + tx + st.bodyTurn * 0.012 * smoothstep(0.68, 0.22, ny);
-          ny += (nx - 0.5) * st.bodyTurn * 0.018 * smoothstep(0.75, 0.22, ny);
+          const turnW = smoothstep(0.92, 0.18, ny);
+          const rx = nx - 0.5;
+          // Cylindrical depth profile: front center (ribbon/buttons) shifts further than outer silhouette edges!
+          const cylDepth = Math.cos(clamp(rx * 4.2, -1.55, 1.55));
+          const isFar = (st.bodyTurn * rx) > 0;
+          const perspScale = isFar ? (1.0 - Math.abs(st.bodyTurn) * 0.30) : (1.0 + Math.abs(st.bodyTurn) * 0.06);
+          const turnedX = 0.5 + rx * lerp(1.0, perspScale, turnW) + turnCenterDx * cylDepth * turnW;
+          // Subtle perspective vertical tilt (near shoulder slightly lower/closer, far shoulder higher/further)
+          const perspY = rx * st.bodyTurn * 0.028 * smoothstep(0.75, 0.18, ny);
+          nx = turnedX;
+          ny += perspY;
         }
 
         // 6. Global body sway & jump arc around ankle/stance pivot
@@ -459,10 +514,10 @@ export function createLive2DStage(mount) {
         nx = bxP + (dx * cB - dy * sB) / charAspect + st.bodyX * 0.024 * upper;
         ny = byP + (dx * sB + dy * cB) - st.jumpY;
 
-        // 7. Lock neck top seamlessly behind the chin in ALL poses (including strong head tilts & jumps)
-        const neckW = smoothstep(0.222, 0.176, ny) * Math.exp(-(((nx - 0.5) / 0.115) ** 2));
-        nx += (skullDx - Math.sin(headAngle) * 0.008) * neckW;
-        ny += (skullDy - Math.max(0, st.headY) * 0.010 - Math.abs(st.headZ) * 0.005) * neckW;
+        // 7. Lock neck top seamlessly behind the chin in ALL poses (including strong head tilts, turns & jumps)
+        const neckW = smoothstep(0.222, 0.176, ny) * Math.exp(-(((nx - (0.5 + headBodyDx)) / 0.12) ** 2));
+        nx += (skullDx - Math.sin(headAngle) * 0.009) * neckW;
+        ny += (skullDy - Math.max(0, st.headY) * 0.011 - Math.abs(st.headZ) * 0.006) * neckW;
       } else {
         if (id === 'face') {
           const cx = lm.centerX, side = u - cx;
@@ -510,14 +565,18 @@ export function createLive2DStage(mount) {
           nx += (st.frontX * 0.028 + st.wind * 0.016 + breeze) * tip;
           ny += (st.frontY * 0.014 + Math.abs(st.frontX) * 0.004) * tip;
         } else if (id === 'back_hair') {
-          const lowerHair = smoothstep(0.18, 0.46, v);
-          const hang = smoothstep(0.18, 0.96, v), tip = hang * hang;
+          const lowerHair = smoothstep(0.24, 0.52, v);
+          const hang = smoothstep(0.20, 0.96, v), tip = hang * hang;
           const springX = lerp(st.backLX, st.backRX, smoothstep(0.38, 0.62, u));
-          const wave = Math.sin(t * 2.2 - v * 7.0 + u * 5.0) * (0.0038 + Math.abs(st.wind) * 0.011) + Math.sin(t * 3.6 - v * 11.0 - u * 3.0) * (0.0013 + Math.abs(st.wind) * 0.004);
-          nx += skullDx - st.headX * 0.011 * lowerHair;
-          ny += skullDy + st.headY * 0.005 * lowerHair;
-          nx += (springX * 0.044 + st.wind * 0.030 + wave) * tip;
-          ny += (st.backY * 0.018 + Math.abs(springX) * 0.005) * tip;
+          const wave = Math.sin(t * 2.2 - v * 7.0 + u * 5.0) * (0.0038 + Math.abs(st.wind) * 0.012) + Math.sin(t * 3.6 - v * 11.0 - u * 3.0) * (0.0013 + Math.abs(st.wind) * 0.004);
+          // Slight outward fullness behind ears/jaw during strong turns so zero background slivers ever appear
+          const earCover = smoothstep(0.45, 0.12, v) * Math.abs(st.headX) * 0.010 * (u - 0.5);
+          // Jump air billow: long silver hair fans outward gracefully when airborne
+          const airBillow = (u - 0.5) * Math.max(0, st.jumpY) * 0.85 * tip;
+          nx += skullDx + earCover + airBillow - st.headX * 0.010 * lowerHair;
+          ny += skullDy + st.headY * 0.004 * lowerHair;
+          nx += (springX * 0.048 + st.wind * 0.032 + wave) * tip;
+          ny += (st.backY * 0.024 + Math.abs(springX) * 0.005) * tip;
         }
         const dx = (nx - hxP) * charAspect, dy = ny - hyP;
         nx = hxP + (dx * cH - dy * sH) / charAspect + headBodyDx;
@@ -566,7 +625,7 @@ export function createLive2DStage(mount) {
 
     const preset = PRESETS[previewExpr || dialogueExpr] || PRESETS.neutral;
     Object.assign(target, preset);
-    const pr = 1 - Math.exp(-dt * 8), er = 1 - Math.exp(-dt * 18), cr = 1 - Math.exp(-dt * 11), mr = 1 - Math.exp(-dt * 10);
+    const pr = 1 - Math.exp(-dt * 8), er = 1 - Math.exp(-dt * 24), cr = 1 - Math.exp(-dt * 9.5), mr = 1 - Math.exp(-dt * 8.5);
     for (const k of Object.keys(state)) state[k] = lerp(state[k], target[k], k === 'eyeL' || k === 'eyeR' ? er : pr);
     ptr.x = lerp(ptr.x, ptr.tx, pr); ptr.y = lerp(ptr.y, ptr.ty, pr);
 
@@ -589,20 +648,20 @@ export function createLive2DStage(mount) {
     const blinkMult = 1 - stepBlink(dt);
     const st = {
       headX: effHX, headY: effHY, headZ: effHZ, bodyX: effBX, bodyZ: effBZ,
-      bodyTurn: m.bodyTurn, jumpY: m.jumpY, crouch: m.crouch, legHook: m.legHook, armLift: m.armLift, skirtFlare: m.skirtFlare, wind: m.wind,
+      bodyTurn: m.bodyTurn, jumpY: m.jumpY, crouch: m.crouch, legHook: m.legHook, rightLegLift: m.rightLegLift, armLift: m.armLift, armDiff: m.armDiff, skirtFlare: m.skirtFlare, wind: m.wind,
       eyeL: clamp(state.eyeL * blinkMult, 0, 1), eyeR: clamp(state.eyeR * blinkMult, 0, 1),
       eyeX: clamp(state.eyeX + m.eyeX + ptr.x * 0.58, -1, 1), eyeY: clamp(state.eyeY + m.eyeY + ptr.y * 0.46, -1, 1),
       browY: state.browY,
       mouthOpen: clamp(Math.max(state.mouthOpen, m.mouthOpen, speech.open), 0, 1),
       smile: clamp(state.smile + m.smile * 0.65, -1, 1),
       blush: clamp(Math.max(state.blush, m.blush), 0, 1),
-      frontX: springs.frontX.step(dt, -effHZ * 0.35 + m.wind * 0.25, -vHX * 13 - vHZ * 9 - vBX * 6),
-      frontY: springs.frontY.step(dt, 0, vHY * 7 + vJump * 75),
-      backLX: springs.backLX.step(dt, -effHZ * 0.45 + m.wind * 0.45, -vHX * 15 - vBX * 13),
-      backRX: springs.backRX.step(dt, -effHZ * 0.45 + m.wind * 0.45, -vHX * 14 - vBX * 12),
-      backY:  springs.backY.step(dt, 0, vHY * 6 + vJump * 85),
-      chestY: springs.chestY.step(dt, 0, vHY * 4 + vJump * 110),
-      skirtX: springs.skirtX.step(dt, m.wind * 0.35, -vBX * 22),
+      frontX: springs.frontX.step(dt, -effHZ * 0.35 + m.wind * 0.28, -vHX * 13 - vHZ * 9 - vBX * 6),
+      frontY: springs.frontY.step(dt, 0, vHY * 7 + vJump * 85),
+      backLX: springs.backLX.step(dt, -effHZ * 0.45 + m.wind * 0.50, -vHX * 16 - vBX * 14),
+      backRX: springs.backRX.step(dt, -effHZ * 0.45 + m.wind * 0.50, -vHX * 15 - vBX * 13),
+      backY:  springs.backY.step(dt, 0, vHY * 6 + vJump * 105),
+      chestY: springs.chestY.step(dt, 0, vHY * 4 + vJump * 115),
+      skirtX: springs.skirtX.step(dt, m.wind * 0.38, -vBX * 24),
     };
 
     cam.x = lerp(cam.x, camGoal.x, cr); cam.y = lerp(cam.y, camGoal.y, cr); cam.zoom = lerp(cam.zoom, (camGoal.zoom + m.zoomAdd) * zoomFactor, cr);
@@ -610,7 +669,11 @@ export function createLive2DStage(mount) {
 
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-    gl.useProgram(bgProg); gl.uniform2f(uBgMouse, ptr.x, ptr.y);
+    gl.useProgram(bgProg);
+    gl.uniform2f(uBgMouse, ptr.x, ptr.y);
+    gl.uniform3f(uBgCam, cam.x, cam.y, cam.zoom);
+    gl.uniform1f(uBgAspect, viewAspect);
+    gl.uniform2f(uBgShadow, effBX * 0.012 * charAspect, clamp(m.jumpY / 0.08, 0, 1));
     gl.bindVertexArray(bgVao); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
     gl.enable(gl.BLEND);
