@@ -5,7 +5,13 @@
     "head": [0.500, 0.192],
     "body": [0.500, 0.850],
     "chest": [0.500, 0.295],
-    "waist": [0.500, 0.368]
+    "waist": [0.500, 0.368],
+    "shoulderR": [0.3739, 0.2472],
+    "shoulderL": [0.6261, 0.2472],
+    "hipR": [0.4384, 0.5450],
+    "hipL": [0.5616, 0.5450],
+    "kneeR": [0.4345, 0.7214],
+    "kneeL": [0.5655, 0.7214]
   },
   "faceLandmarks": {
     "centerX": 0.500,
@@ -31,15 +37,73 @@
       "meshColor": [0.45, 0.70, 1.0]
     },
     {
-      "id": "body",
-      "label": "体・服",
-      "url": "./character/live2d/body.png",
-      "hookUrl": "./character/live2d/body_leg_hook.png",
-      "turnUrl": "./character/live2d/body_turn.png",
+      "id": "leg_r_lower",
+      "label": "右すね・靴",
+      "url": "./character/live2d/leg_r_lower.png",
       "z": 1,
-      "cols": 36,
-      "rows": 48,
-      "bounds": [0.17712418300653594, 0.17647058823529413, 0.8222222222222222, 0.9801470588235294],
+      "cols": 12,
+      "rows": 24,
+      "bounds": [0.38431372549019605, 0.705514705882353, 0.49346405228758167, 0.975735294117647],
+      "meshColor": [0.60, 0.76, 1.0]
+    },
+    {
+      "id": "leg_l_lower",
+      "label": "左すね・靴",
+      "url": "./character/live2d/leg_l_lower.png",
+      "z": 2,
+      "cols": 12,
+      "rows": 24,
+      "bounds": [0.5065359477124183, 0.705514705882353, 0.615686274509804, 0.975735294117647],
+      "meshColor": [0.60, 0.76, 1.0]
+    },
+    {
+      "id": "leg_r_upper",
+      "label": "右太もも・膝",
+      "url": "./character/live2d/leg_r_upper.png",
+      "z": 3,
+      "cols": 10,
+      "rows": 12,
+      "bounds": [0.388235294117647, 0.6455882352941177, 0.4836601307189542, 0.7389705882352942],
+      "meshColor": [0.68, 0.64, 1.0]
+    },
+    {
+      "id": "leg_l_upper",
+      "label": "左太もも・膝",
+      "url": "./character/live2d/leg_l_upper.png",
+      "z": 4,
+      "cols": 10,
+      "rows": 12,
+      "bounds": [0.5163398692810457, 0.6455882352941177, 0.6117647058823529, 0.7389705882352942],
+      "meshColor": [0.68, 0.64, 1.0]
+    },
+    {
+      "id": "arm_r",
+      "label": "右腕",
+      "url": "./character/live2d/arm_r.png",
+      "z": 5,
+      "cols": 14,
+      "rows": 26,
+      "bounds": [0.1849673202614379, 0.2202205882352941, 0.41764705882352937, 0.5360294117647059],
+      "meshColor": [0.95, 0.78, 0.52]
+    },
+    {
+      "id": "arm_l",
+      "label": "左腕",
+      "url": "./character/live2d/arm_l.png",
+      "z": 6,
+      "cols": 14,
+      "rows": 26,
+      "bounds": [0.5823529411764705, 0.2202205882352941, 0.8143790849673203, 0.5360294117647059],
+      "meshColor": [0.95, 0.78, 0.52]
+    },
+    {
+      "id": "torso",
+      "label": "胴体・スカート",
+      "url": "./character/live2d/torso.png",
+      "z": 7,
+      "cols": 30,
+      "rows": 40,
+      "bounds": [0.23660130718954245, 0.1808823529411765, 0.7633986928104575, 0.6966911764705882],
       "meshColor": [0.72, 0.56, 1.0]
     },
     {
@@ -47,7 +111,7 @@
       "label": "顔・まつ毛・口",
       "url": "./character/live2d/face.png",
       "closedUrl": "./character/live2d/face_closed.png",
-      "z": 2,
+      "z": 8,
       "cols": 44,
       "rows": 42,
       "bounds": [0.3980392156862745, 0.07279411764705883, 0.6026143790849673, 0.1974264705882353],
@@ -57,7 +121,7 @@
       "id": "front_hair",
       "label": "前髪・サイド髪",
       "url": "./character/live2d/front_hair.png",
-      "z": 3,
+      "z": 9,
       "cols": 26,
       "rows": 28,
       "bounds": [0.3503267973856209, 0.0375, 0.6490196078431373, 0.275],
