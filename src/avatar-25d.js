@@ -15,7 +15,7 @@ let activeChar = getCharacter(params.get('character') || localStorage.getItem('s
 
 const mount = $('#scene'), loadingEl = $('#loading'), hintEl = $('.scene-hint'), charSwitch = $('.character-switch'), l2dBar = $('.live2d-bar'), l2dMotionBar = $('.live2d-motion-bar');
 let renderMode = '25d', live2dStage = null, l2dMesh = false;
-const FULL_BODY_MOTIONS = new Set(['jump', 'turn', 'leg_hook', 'idol_sway']);
+const FULL_BODY_MOTIONS = new Set(['jump', 'idol_sway', 'wave']);
 if (isInterpret) { if (charSwitch) charSwitch.hidden = true; $('.conversation').hidden = true; mount.classList.add('interpret-stage'); }
 else if (hintEl) { hintEl.hidden = false; hintEl.textContent = '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正'; }
 
