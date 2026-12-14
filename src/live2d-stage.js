@@ -70,7 +70,7 @@ precision highp float;
 in vec2 vUv;
 uniform sampler2D uTex, uClosedTex;
 uniform int uLayerKind; // 0=normal part, 1=torso, 2=face
-uniform float uShade, uBodyTurn, uBlush, uMouthOpen, uMouthRound, uMouthSpread, uEyeCloseL, uEyeCloseR, uSmile;
+uniform float uShade, uBodyTurn, uHeadX, uBlush, uMouthOpen, uMouthRound, uMouthSpread, uEyeCloseL, uEyeCloseR, uSmile;
 uniform vec4 uLeftEye, uRightEye, uMouth, uLeftCheek, uRightCheek;
 out vec4 fragColor;
 
@@ -86,6 +86,11 @@ void main() {
     float nearSide = smoothstep(0.42, 0.14, uBodyTurn > 0.0 ? vUv.x : (1.0 - vUv.x));
     col.rgb *= 1.0 - farSide * abs(uBodyTurn) * 0.11 + nearSide * abs(uBodyTurn) * 0.03;
   } else if (uLayerKind == 2) {
+    // Subtle spherical directional shading on the receding cheek during 3D head turn
+    if (abs(uHeadX) > 0.02) {
+      float farCheek = smoothstep(0.45, 0.92, uHeadX > 0.0 ? vUv.x : (1.0 - vUv.x));
+      col.rgb *= 1.0 - farCheek * abs(uHeadX) * 0.085;
+    }
     // Pixel-aligned artist-drawn Genshin closed-eye blend per eye (crisp anime snap)
     if (uEyeCloseL > 0.02 || uEyeCloseR > 0.02) {
       vec4 closed = texture(uClosedTex, vUv);
@@ -199,27 +204,29 @@ function sampleMotion(name, mt) {
       m.headY = -land * 0.18;
     }
   } else if (name === 'turn') {
-    // 100% continuous 2.5D layered parallax 3/4 turn & over-the-shoulder look-back (no warped chest, no texture fade!)
+    // 100% continuous 2.5D layered parallax 3/4 turn: body AND head turn together with natural lag & playful eye glance!
     const phase = Math.sin(mt * 1.15 + 0.85);
     const hold = Math.tanh(phase * 2.2);
+    const headPhase = Math.sin(mt * 1.15 + 0.65); // slight natural human follow-through lag behind torso
+    const headHold = Math.tanh(headPhase * 2.2);
     const vel = Math.cos(mt * 1.15 + 0.85);
-    m.bodyTurn = hold; // [-1, +1] drives layered arm/leg parallax + gentle uniform cosine foreshortening
-    m.bodyZ = -hold * 0.20;
-    m.bodyX = hold * 0.26;
-    // Near arm lifts gracefully outward, far arm tucks naturally inward behind torso
+    m.bodyTurn = hold; // [-1, +1] pure occlusion parallax (1.0x proportions)
+    m.bodyZ = -hold * 0.18;
+    m.bodyX = hold * 0.24;
+    // Near arm lifts gracefully outward, far arm tucks naturally behind torso
     m.armR = hold > 0 ? (0.14 + hold * 0.24) : (0.14 + hold * 0.16);
     m.armL = hold < 0 ? (0.14 - hold * 0.24) : (0.14 - hold * 0.16);
-    // Subtle staggered stance leg weight shift
     m.hipR = hold * 0.04;
     m.hipL = hold * 0.04;
-    // Counter-turn head & lock gaze back at the camera (回眸)
-    m.headX = -hold * 0.72;
-    m.headZ = hold * 0.26;
-    m.eyeX = -hold * 0.56;
-    m.skirtFlare = Math.abs(hold) * 0.38;
-    m.wind = -vel * 0.78 - hold * 0.18;
-    m.smile = 0.58;
-    m.blush = 0.26;
+    // Head clearly turns WITH the body (full 3/4 spherical yaw!) while golden eyes playfully glance back at camera
+    m.headX = headHold * 1.05;
+    m.headY = Math.abs(headHold) * 0.08;
+    m.headZ = -headHold * 0.20;
+    m.eyeX = -headHold * 0.55;
+    m.skirtFlare = Math.abs(hold) * 0.36;
+    m.wind = -vel * 0.85 - hold * 0.20;
+    m.smile = 0.62;
+    m.blush = 0.28;
   } else if (name === 'leg_hook') {
     // 100% continuous 2-bone knee-joint back-hook pose (rounded front knee cap + rotating/foreshortening rear calf & sock!)
     const env = smoothstep(0, 0.45, mt);
@@ -325,7 +332,7 @@ export function createLive2DStage(mount) {
   const uBgCam = gl.getUniformLocation(bgProg, 'uCam');
   const uBgAspect = gl.getUniformLocation(bgProg, 'uViewAspect');
   const uBgShadow = gl.getUniformLocation(bgProg, 'uShadow');
-  const uMesh = Object.fromEntries(['uCam', 'uViewAspect', 'uTex', 'uClosedTex', 'uLayerKind', 'uShade', 'uBodyTurn', 'uBlush', 'uMouthOpen', 'uMouthRound', 'uMouthSpread', 'uEyeCloseL', 'uEyeCloseR', 'uSmile', 'uLeftEye', 'uRightEye', 'uMouth', 'uLeftCheek', 'uRightCheek'].map(n => [n, gl.getUniformLocation(meshProg, n)]));
+  const uMesh = Object.fromEntries(['uCam', 'uViewAspect', 'uTex', 'uClosedTex', 'uLayerKind', 'uShade', 'uBodyTurn', 'uHeadX', 'uBlush', 'uMouthOpen', 'uMouthRound', 'uMouthSpread', 'uEyeCloseL', 'uEyeCloseR', 'uSmile', 'uLeftEye', 'uRightEye', 'uMouth', 'uLeftCheek', 'uRightCheek'].map(n => [n, gl.getUniformLocation(meshProg, n)]));
   const uWireCam = gl.getUniformLocation(wireProg, 'uCam');
   const uWireAspect = gl.getUniformLocation(wireProg, 'uViewAspect');
   const uWireColor = gl.getUniformLocation(wireProg, 'uColor');
@@ -436,7 +443,7 @@ export function createLive2DStage(mount) {
     // Exact transformed head pivot (matches torso neck top to the sub-pixel!)
     const [headX, headY] = applyRoot(hxP, hyP, true);
     const headBodyDx = headX - hxP, headBodyDy = headY - hyP;
-    const skullDx = st.headX * 0.007, skullDy = -st.headY * 0.0025;
+    const skullDx = st.headX * 0.011, skullDy = -st.headY * 0.0025;
 
     // Exact transformed shoulder joints (arms attach cleanly behind torso!)
     const [shRX, shRY] = applyRoot(pv.shoulderR[0], pv.shoulderR[1], true);
@@ -579,11 +586,12 @@ export function createLive2DStage(mount) {
 
         if (id === 'face') {
           const cx = lm.centerX, side = u - cx;
-          const innerFace = smoothstep(0.92, 0.35, Math.hypot(side * 1.55, (v - 0.52) * 1.45));
+          const innerFace = smoothstep(0.95, 0.28, Math.hypot(side * 1.48, (v - 0.52) * 1.40));
           const chinAnchor = smoothstep(0.96, 0.72, v);
-          const bulge = Math.cos(clamp(side * 2.4, -1.4, 1.4)) * smoothstep(0.92, 0.22, Math.abs(v - 0.54));
-          nx += skullDx + st.headX * 0.009 * bulge * innerFace - st.headX * side * Math.abs(st.headX) * 0.010 * innerFace;
-          ny += skullDy - st.headY * 0.0065 * bulge * innerFace * chinAnchor;
+          const bulge = Math.cos(clamp(side * 2.2, -1.45, 1.45)) * smoothstep(0.95, 0.16, Math.abs(v - 0.52));
+          // True 3D spherical Live2D head yaw: features glide cleanly across face sphere while far cheek foreshortens!
+          nx += skullDx + st.headX * 0.023 * bulge * innerFace - st.headX * side * Math.abs(st.headX) * 0.018 * innerFace;
+          ny += skullDy - st.headY * 0.0065 * bulge * innerFace * chinAnchor + side * st.headX * 0.0038 * innerFace;
 
           for (let k = 0; k < 2; k++) {
             const [bx, by, brx, bry] = k === 0 ? lm.leftBrow : lm.rightBrow;
@@ -615,22 +623,24 @@ export function createLive2DStage(mount) {
             ny -= st.smile * 0.0026 * cw; nx += Math.sign(u - mx) * st.smile * 0.0018 * cw;
           }
         } else if (id === 'front_hair') {
-          const crownFree = smoothstep(0.10, 0.42, v);
+          // Crown (v < 0.10) stays locked to skullDx; bangs & side-locks sweep strongly ahead of the face sphere!
+          const crownFree = smoothstep(0.08, 0.36, v);
           const hang = smoothstep(0.22, 0.96, v), tip = hang * hang;
           const breeze = Math.sin(t * 2.8 + u * 6.5 - v * 4.0) * (0.0022 + Math.abs(st.wind) * 0.0055);
-          nx += skullDx + st.headX * 0.0075 * crownFree;
-          ny += skullDy - st.headY * 0.0042 * crownFree;
+          nx += skullDx + st.headX * 0.025 * crownFree;
+          ny += skullDy - st.headY * 0.0045 * crownFree;
           nx += (st.frontX * 0.028 + st.wind * 0.016 + breeze) * tip;
           ny += (st.frontY * 0.014 + Math.abs(st.frontX) * 0.004) * tip;
         } else if (id === 'back_hair') {
-          const lowerHair = smoothstep(0.24, 0.52, v);
+          // Crown stays locked to skullDx; back hair behind head pivot shifts strongly opposite for unmistakable 3D yaw!
+          const lowerHair = smoothstep(0.16, 0.44, v);
           const hang = smoothstep(0.20, 0.96, v), tip = hang * hang;
           const springX = lerp(st.backLX, st.backRX, smoothstep(0.38, 0.62, u));
           const wave = Math.sin(t * 2.2 - v * 7.0 + u * 5.0) * (0.0038 + Math.abs(st.wind) * 0.012) + Math.sin(t * 3.6 - v * 11.0 - u * 3.0) * (0.0013 + Math.abs(st.wind) * 0.004);
-          const earCover = smoothstep(0.45, 0.12, v) * Math.abs(st.headX) * 0.010 * (u - 0.5);
+          const earCover = smoothstep(0.46, 0.10, v) * Math.abs(st.headX) * 0.016 * (u - 0.5);
           const airBillow = (u - 0.5) * Math.max(0, st.jumpY) * 0.85 * tip;
-          nx += skullDx + earCover + airBillow - st.headX * 0.010 * lowerHair;
-          ny += skullDy + st.headY * 0.004 * lowerHair;
+          nx += skullDx + earCover + airBillow - st.headX * 0.028 * lowerHair;
+          ny += skullDy + st.headY * 0.005 * lowerHair;
           nx += (springX * 0.048 + st.wind * 0.032 + wave) * tip;
           ny += (st.backY * 0.024 + Math.abs(springX) * 0.005) * tip;
         }
@@ -701,7 +711,7 @@ export function createLive2DStage(mount) {
     const m = motionSmooth;
 
     const idleX = Math.sin(t * 0.58) * 0.08, idleY = Math.cos(t * 0.44) * 0.05;
-    const effHX = clamp(state.headX + m.headX + (ptr.x + idleX) * 0.58, -1, 1);
+    const effHX = clamp(state.headX + m.headX + (ptr.x + idleX) * 0.58, -1.15, 1.15);
     const effHY = clamp(state.headY + m.headY + (ptr.y + idleY) * 0.46, -1, 1);
     const effHZ = clamp(state.headZ + m.headZ - ptr.x * 0.18 + Math.sin(t * 0.85) * 0.04, -1, 1);
     const effBX = clamp(m.bodyX + ptr.x * 0.20, -1, 1);
@@ -754,6 +764,7 @@ export function createLive2DStage(mount) {
     gl.uniform1i(uMesh.uTex, 0);
     gl.uniform1i(uMesh.uClosedTex, 1);
     gl.uniform1f(uMesh.uBodyTurn, st.bodyTurn);
+    gl.uniform1f(uMesh.uHeadX, st.headX);
     gl.uniform1f(uMesh.uBlush, st.blush);
     gl.uniform1f(uMesh.uMouthOpen, st.mouthOpen);
     gl.uniform1f(uMesh.uMouthRound, speech.round);
