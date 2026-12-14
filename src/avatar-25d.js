@@ -13,8 +13,8 @@ const isInterpret = params.get('mode') === 'interpret', reviewExpr = params.get(
 const initialYaw = Number.isFinite(Number(params.get('yaw'))) ? ((Number(params.get('yaw')) % 360) + 360) % 360 : 0;
 let activeChar = getCharacter(params.get('character') || localStorage.getItem('silk-character') || 'silk');
 
-const mount = $('#scene'), loadingEl = $('#loading'), hintEl = $('.scene-hint'), charSwitch = $('.character-switch'), l2dBar = $('.live2d-bar'), l2dMotionBar = $('.live2d-motion-bar');
-let renderMode = '25d', live2dStage = null, l2dMesh = false;
+const mount = $('#scene'), loadingEl = $('#loading'), hintEl = $('.scene-hint'), charSwitch = $('.character-switch'), l2dBar = $('.live2d-bar'), l2dMotionBar = $('.live2d-motion-bar'), l2dDrawer = $('.live2d-layers-drawer'), l2dLayersList = $('#l2d-layers-list'), l2dLayerCount = $('#l2d-layer-count');
+let renderMode = '25d', live2dStage = null, l2dMesh = false, l2dLayersOpen = false, l2dLayersPopulated = false;
 const FULL_BODY_MOTIONS = new Set(['jump', 'idol_sway', 'wave']);
 if (isInterpret) { if (charSwitch) charSwitch.hidden = true; $('.conversation').hidden = true; mount.classList.add('interpret-stage'); }
 else if (hintEl) { hintEl.hidden = false; hintEl.textContent = '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正'; }
@@ -136,14 +136,16 @@ async function setRenderMode(next) {
   $$('.scene-tools button[data-render]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.render === renderMode)));
   if (l2dBar) l2dBar.hidden = !isL2d;
   if (l2dMotionBar) l2dMotionBar.hidden = !isL2d;
+  if (l2dDrawer) l2dDrawer.hidden = !isL2d || !l2dLayersOpen;
   if (hintEl && !isInterpret) hintEl.textContent = isL2d ? '移动鼠标追随 · 拖动平移 · 滚轮缩放 · 双击回正' : '左右 360° 拖动旋转 · 滚轮缩放 · 双击回正';
   renderer.domElement.hidden = isL2d;
   if (isL2d) {
     if (!live2dStage) live2dStage = createLive2DStage(mount);
-    if (loadingEl) { loadingEl.hidden = false; loadingEl.textContent = '正在载入 Live2D 角色…'; }
+    if (loadingEl) { loadingEl.hidden = false; loadingEl.textContent = '正在载入 Live2D 100 层角色…'; }
     live2dStage.setView(view, true);
     live2dStage.setDialogueExpression(expression);
     await live2dStage.setActive(true);
+    populateLayerDrawer();
     if (loadingEl) loadingEl.hidden = true;
     const initMotion = params.get('motion');
     if (initMotion && $(`.live2d-motion-bar button[data-l2d-motion="${initMotion}"]`)) {
@@ -168,6 +170,55 @@ $('#l2d-mesh')?.addEventListener('click', e => {
   l2dMesh = !l2dMesh;
   e.currentTarget.setAttribute('aria-pressed', String(l2dMesh));
   live2dStage?.setShowMesh(l2dMesh);
+});
+function populateLayerDrawer() {
+  if (l2dLayersPopulated || !live2dStage || !l2dLayersList) return;
+  const list = live2dStage.getLayers();
+  if (!list.length) return;
+  l2dLayersPopulated = true;
+  if (l2dLayerCount) l2dLayerCount.textContent = `部件图层 · ${list.length}`;
+  // Display top-to-bottom visual Z order (front hair -> face -> torso -> arms -> skirt -> legs -> back hair)
+  const grouped = new Map();
+  for (let i = list.length - 1; i >= 0; i--) {
+    const it = list[i];
+    if (!grouped.has(it.group)) grouped.set(it.group, []);
+    grouped.get(it.group).push(it);
+  }
+  const frag = document.createDocumentFragment();
+  for (const [group, items] of grouped) {
+    const head = document.createElement('div');
+    head.className = 'l2d-group-title';
+    head.innerHTML = `<span>${group}</span><span>${items.length}层</span>`;
+    frag.appendChild(head);
+    for (const it of items) {
+      const row = document.createElement('label');
+      row.className = 'l2d-layer-row';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = it.visible;
+      cb.dataset.layerId = it.id;
+      cb.addEventListener('change', () => live2dStage?.setLayerVisible(it.id, cb.checked));
+      const nm = document.createElement('span');
+      nm.className = 'l2d-layer-name';
+      nm.textContent = it.label;
+      const ms = document.createElement('span');
+      ms.className = 'l2d-layer-mesh';
+      ms.textContent = `${it.cols}×${it.rows}`;
+      row.append(cb, nm, ms);
+      frag.appendChild(row);
+    }
+  }
+  l2dLayersList.replaceChildren(frag);
+}
+$('#l2d-layers-btn')?.addEventListener('click', e => {
+  l2dLayersOpen = !l2dLayersOpen;
+  e.currentTarget.setAttribute('aria-pressed', String(l2dLayersOpen));
+  if (l2dDrawer) l2dDrawer.hidden = !l2dLayersOpen || renderMode !== 'live2d';
+  if (l2dLayersOpen) populateLayerDrawer();
+});
+$('#l2d-layers-reset')?.addEventListener('click', () => {
+  live2dStage?.setAllLayersVisible(true);
+  l2dLayersList?.querySelectorAll('input[type="checkbox"]').forEach(cb => { cb.checked = true; });
 });
 
 const turntableTextures = new Array(8).fill(null);
