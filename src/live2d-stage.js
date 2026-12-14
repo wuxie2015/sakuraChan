@@ -414,18 +414,17 @@ export function createLive2DStage(mount) {
     const cB = Math.cos(bodyAngle), sB = Math.sin(bodyAngle);
     const cH = Math.cos(headAngle), sH = Math.sin(headAngle);
     const breath = Math.sin(t * 1.9) * 0.55;
-    // Gentle, strictly uniform cosine torso foreshortening during 3/4 turn (zero chest asymmetry!)
-    const turnScaleX = 1.0 - Math.abs(st.bodyTurn) * 0.085;
-    const turnShiftX = st.bodyTurn * 0.012;
+    // Zero horizontal scaling on body during turn (100% true-to-art proportions; 3D turn comes purely from occlusion parallax!)
+    const turnShiftX = st.bodyTurn * 0.010;
 
-    // Shared root body transform (crouch + breath + uniform turn + sway + jump)
+    // Shared root body transform (crouch + breath + parallax shift + sway + jump, strictly scale=1.0!)
     const applyRoot = (nx, ny, includeTurn = true) => {
       const upper = smoothstep(0.84, 0.18, ny);
       const crouchW = smoothstep(0.76, 0.22, ny);
       ny += st.crouch * 0.022 * crouchW - breath * 0.0034 * smoothstep(0.38, 0.21, ny);
       if (includeTurn && Math.abs(st.bodyTurn) > 0.001) {
         const tw = smoothstep(0.92, 0.20, ny);
-        nx = 0.5 + (nx - 0.5) * lerp(1.0, turnScaleX, tw) + turnShiftX * tw;
+        nx += turnShiftX * tw;
       }
       const dx = (nx - bxP) * charAspect, dy = ny - byP;
       return [
@@ -456,7 +455,7 @@ export function createLive2DStage(mount) {
 
     return {
       pv, hxP, hyP, bxP, byP, bodyAngle, headAngle, cB, sB, cH, sH, breath,
-      turnScaleX, turnShiftX, applyRoot, headBodyDx, headBodyDy, skullDx, skullDy,
+      turnShiftX, applyRoot, headBodyDx, headBodyDy, skullDx, skullDy,
       shRX, shRY, shLX, shLY, hipRX, hipRY, hipLX, hipLY, kneeRX, kneeRY, kneeLX, kneeLY,
     };
   }
@@ -481,10 +480,10 @@ export function createLive2DStage(mount) {
         ny -= (st.skirtFlare * 0.009 - st.backY * 0.007) * skirt;
         nx += (st.skirtX * 0.016 + st.wind * 0.022 + Math.sin(t * 2.5 + nx * 12) * (0.0022 + Math.abs(st.wind) * 0.005)) * skirt;
 
-        // Subtle, strictly C-infinity smooth center placket/ribbon slide during 3/4 turn (ZERO bust distortion!)
+        // Pure front-plane parallax slide on collar ribbon, placket & center skirt pleat (zero outer-width squashing!)
         if (Math.abs(st.bodyTurn) > 0.002) {
-          const centerRibbon = Math.exp(-(((nx - 0.5) / 0.11) ** 2)) * smoothstep(0.68, 0.18, ny);
-          nx += st.bodyTurn * 0.014 * centerRibbon;
+          const centerPlane = Math.exp(-(((nx - 0.5) / 0.14) ** 2)) * smoothstep(0.72, 0.18, ny);
+          nx += st.bodyTurn * 0.017 * centerPlane;
         }
 
         [nx, ny] = applyRoot(nx, ny, true);
@@ -502,24 +501,24 @@ export function createLive2DStage(mount) {
       const shCurX = isL ? rig.shLX : rig.shRX, shCurY = isL ? rig.shLY : rig.shRY;
       // Positive armR/armL lifts arm outward; breath adds gentle organic floating
       const lift = (isL ? st.armL : st.armR) + breath * 0.028;
-      // 3D turn depth: near arm slightly larger & forward, far arm tucks subtly behind torso!
+      // Pure 3D occlusion parallax during turn (strictly scale=1.0, NO squashing/thinning!):
+      // Far arm tucks naturally inward behind torso; near arm steps slightly forward-outward in poise
       const isFar = isL ? (st.bodyTurn > 0) : (st.bodyTurn < 0);
       const turnAmt = Math.abs(st.bodyTurn);
-      const scaleX = isFar ? (1.0 - turnAmt * 0.12) : (1.0 + turnAmt * 0.03);
-      const scaleY = isFar ? (1.0 - turnAmt * 0.03) : (1.0 + turnAmt * 0.02);
-      const turnInX = isFar ? (isL ? -turnAmt * 0.018 : turnAmt * 0.018) : (isL ? -turnAmt * 0.006 : turnAmt * 0.006);
+      const turnInX = isFar ? (isL ? -turnAmt * 0.022 : turnAmt * 0.022) : (isL ? turnAmt * 0.004 : -turnAmt * 0.004);
+      const turnInY = isFar ? -turnAmt * 0.004 : turnAmt * 0.003;
       const baseAng = (isL ? -1 : 1) * lift + bodyAngle;
 
       for (let i = 0; i < vCount; i++) {
         const v = baseUv[i * 2 + 1];
         // Gentle graceful elbow/wrist follow-through curve along arm length
         const flex = smoothstep(0.28, 0.95, v) * (isL ? -1 : 1) * (lift * 0.16 + Math.sin(t * 2.1 + (isL ? 1 : 0)) * 0.012);
-        const dx0 = (baseNx[i] - shBaseX) * scaleX * charAspect;
-        const dy0 = (baseNy[i] - shBaseY) * scaleY;
+        const dx0 = (baseNx[i] - shBaseX) * charAspect;
+        const dy0 = baseNy[i] - shBaseY;
         const ang = baseAng + flex;
         const c = Math.cos(ang), s = Math.sin(ang);
         const nx = shCurX + (dx0 * c - dy0 * s) / charAspect + turnInX;
-        const ny = shCurY + (dx0 * s + dy0 * c);
+        const ny = shCurY + (dx0 * s + dy0 * c) + turnInY;
         posArr[i * 2] = (nx - 0.5) * charAspect; posArr[i * 2 + 1] = 0.5 - ny;
       }
     } else if (id === 'leg_r_upper' || id === 'leg_l_upper') {
